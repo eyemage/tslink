@@ -2,14 +2,13 @@
 // video streams (one unidirectional stream per frame), datagram pings.
 // Reconnects forever with a short backoff (not at all without WebTransport).
 
+import type { AppSizes } from './appsize';
 import { authMac, fromBase64, toBase64 } from './auth';
 import { certHashes } from './cert';
 import type { Codec } from './h26x';
 import { LineSplitter } from './lines';
 import { PATH, PROTOCOL_VERSION, type PageMsg, type PaneLayout, type PhoneMsg } from './protocol';
 import { endpoint, type Settings } from './settings';
-
-import type { AppSizes } from './appsize';
 
 export interface Status { s: 'idle' | 'connecting' | 'connected' | 'error'; text: string }
 

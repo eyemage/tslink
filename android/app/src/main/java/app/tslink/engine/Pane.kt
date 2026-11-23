@@ -228,7 +228,7 @@ class Pane(
      */
     private fun keyboardOnCar(displayId: Int) {
         try {
-            val wm = Shell.service("window", "android.view.IWindowManager")!!
+            val wm = Shell.windowManager()
             if (Build.VERSION.SDK_INT >= 31) {
                 wm.javaClass.getMethod("setDisplayImePolicy", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
                     .invoke(wm, displayId, 0 /* WindowManager.DISPLAY_IME_POLICY_LOCAL */)
@@ -278,8 +278,8 @@ class Pane(
     /** This Android has no such window manager calls: stop trying. */
     private var sizeUnavailable = false
     private var lastSizeChange: Long? = null
-    private var logicalWidth = 0
-    private var logicalHeight = 0
+    /** The display's forced (w, h); null: its own size, touches need no scaling. */
+    private var logical: Pair<Int, Int>? = null
 
     /**
      * The display's logical size at the phone's density ([CarSize]). Apps
@@ -291,7 +291,7 @@ class Pane(
         if (!CarSize.mayChange(lastSizeChange, now)) return
         lastSizeChange = now
         try {
-            val wm = Shell.service("window", "android.view.IWindowManager")!!
+            val wm = Shell.windowManager()
             val c = wm.javaClass
             val int = Int::class.javaPrimitiveType
             val phone = c.getMethod("getBaseDisplayDensity", int).invoke(wm, 0) as Int
@@ -308,15 +308,13 @@ class Pane(
                 c.getMethod("clearForcedDisplaySize", int).invoke(wm, displayId)
                 throw e
             }
-            logicalWidth = w
-            logicalHeight = h
+            logical = w to h
             size = s
             Log.i(TAG, "pane $id: $s, ${w}x$h@$phone on a ${width}x$height stream")
         } catch (e: Exception) {
             val cause = Shell.cause(e)
             if (cause is NoSuchMethodException) sizeUnavailable = true
-            logicalWidth = 0 // back to the display's own size (or never left it)
-            logicalHeight = 0
+            logical = null // back to the display's own size (or never left it)
             size = null
             Log.w(TAG, "pane $id: size change failed: $cause")
         }
@@ -326,7 +324,7 @@ class Pane(
     private fun clearSize() {
         if (size == null || Build.VERSION.SDK_INT >= 34) return
         try {
-            val wm = Shell.service("window", "android.view.IWindowManager")!!
+            val wm = Shell.windowManager()
             val int = Int::class.javaPrimitiveType
             wm.javaClass.getMethod("clearForcedDisplaySize", int).invoke(wm, displayId)
             wm.javaClass.getMethod("clearForcedDisplayDensityForUser", int, int).invoke(wm, displayId, USER_CURRENT)
@@ -336,12 +334,10 @@ class Pane(
     }
 
     /** A touch on the stream, on the display. */
-    fun touch(action: String, pointer: Int, x: Float, y: Float, carMs: Double) = touch.handle(
-        action, pointer,
-        if (logicalWidth > 0) CarSize.toLogical(x, width, logicalWidth) else x,
-        if (logicalHeight > 0) CarSize.toLogical(y, height, logicalHeight) else y,
-        carMs,
-    )
+    fun touch(action: String, pointer: Int, x: Float, y: Float, carMs: Double) {
+        val (w, h) = logical ?: (width to height)
+        touch.handle(action, pointer, CarSize.toLogical(x, width, w), CarSize.toLogical(y, height, h), carMs)
+    }
 
     fun release() {
         clearSize()

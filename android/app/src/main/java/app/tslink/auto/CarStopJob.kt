@@ -39,37 +39,39 @@ class CarStopJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val app = applicationContext
         val at = params.extras.getLong("disconnected_at")
-        fun carGone() = shouldStop(Prefs.lastCarConnect(app), at)
-        if (!carGone()) return false
+        if (!shouldStop(Prefs.lastCarConnect(app), at)) return false
         carEvents.execute {
-            var again = false
-            try {
-                // Queued behind a reconnect? Then the car is back.
-                if (carGone()) {
-                    Prefs.setUserStopped(app, false) // the drive is over: the next one starts TSLink
-                    withEngine { e ->
-                        // Bluetooth dropped but the car is still streaming over Wi-Fi: not gone yet.
-                        if (e.status().startsWith("car connected")) {
-                            again = true
-                            return@withEngine
-                        }
-                        e.stop()
-                        Prefs.setEngineWanted(app, false)
-                        CarSessionNotice.update(app, false)
-                        val off = e.hotspotOff() // only the car hotspot; a normal one stays
-                        Log.i(TAG, "car gone: engine stopped, hotspot $off")
-                        if (off != "off") again = true
-                    }
-                }
+            val again = try {
+                stopIfGone(app, at)
             } catch (t: Throwable) {
                 Log.w(TAG, "auto stop failed: $t")
                 Prefs.setEngineWanted(app, false) // Shizuku coming back mustn't restart it without a car
-                again = true
-            } finally {
-                jobFinished(params, again)
+                true
             }
+            jobFinished(params, again)
         }
         return true
+    }
+
+    /** Stop TSLink and the car hotspot if the car is really gone; true to look again later. */
+    private fun stopIfGone(app: Context, at: Long): Boolean {
+        if (!shouldStop(Prefs.lastCarConnect(app), at)) return false // it came back while this was queued
+        Prefs.setUserStopped(app, false) // the drive is over: the next one starts TSLink
+        var again = false
+        withEngine { e ->
+            // Bluetooth dropped but the car is still streaming over Wi-Fi: not gone yet.
+            if (e.status().startsWith("car connected")) {
+                again = true
+                return@withEngine
+            }
+            e.stop()
+            Prefs.setEngineWanted(app, false)
+            CarSessionNotice.update(app, false)
+            val off = e.hotspotOff() // only the car hotspot; a normal one stays
+            Log.i(TAG, "car gone: engine stopped, hotspot $off")
+            again = off != "off"
+        }
+        return again
     }
 
     override fun onStopJob(params: JobParameters) = false

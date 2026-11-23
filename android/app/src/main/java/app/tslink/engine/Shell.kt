@@ -96,6 +96,8 @@ object Shell {
         return Class.forName("$aidl\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, binder)
     }
 
+    fun windowManager(): Any = service("window", "android.view.IWindowManager")!!
+
     /** Reflection wraps the real failure (often a SecurityException): unwrap it for logging. */
     fun cause(e: Throwable): Throwable = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
 }

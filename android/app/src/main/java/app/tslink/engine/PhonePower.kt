@@ -161,7 +161,7 @@ class PhonePower(private val handler: Handler) {
     /** The phone has a secure lock screen (read once: it doesn't change mid-drive). Unknown: false. */
     private val keyguardSecure: Boolean by lazy {
         try {
-            val wm = Shell.service("window", "android.view.IWindowManager")!!
+            val wm = Shell.windowManager()
             wm.javaClass.getMethod("isKeyguardSecure", Int::class.javaPrimitiveType).invoke(wm, 0) as Boolean
         } catch (e: Exception) {
             false
@@ -170,7 +170,7 @@ class PhonePower(private val handler: Handler) {
 
     /** Through the window service: KeyguardManager doesn't work in the shell process. */
     private fun keyguardLocked(): Boolean? = try {
-        val wm = Shell.service("window", "android.view.IWindowManager")!!
+        val wm = Shell.windowManager()
         wm.javaClass.getMethod("isKeyguardLocked").invoke(wm) as Boolean
     } catch (e: Exception) {
         null
@@ -179,7 +179,7 @@ class PhonePower(private val handler: Handler) {
     /** Show the keyguard now (as the power button would); no-op without a lock screen. */
     private fun lockNow() {
         try {
-            val wm = Shell.service("window", "android.view.IWindowManager")!!
+            val wm = Shell.windowManager()
             wm.javaClass.getMethod("lockNow", android.os.Bundle::class.java).invoke(wm, null)
         } catch (e: Exception) {
             Log.w(TAG, "lock failed: ${Shell.cause(e)}")
