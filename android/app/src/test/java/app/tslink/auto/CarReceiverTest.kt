@@ -3,6 +3,9 @@ package app.tslink.auto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import app.tslink.engine.hasCarAddress
+import app.tslink.engine.hotspotNeedsStart
+import app.tslink.engine.isHotspotInterface
 import org.junit.Test
 
 class CarReceiverTest {
@@ -47,28 +50,20 @@ class CarStopJobTest {
         assertFalse("no disconnect time in the job", CarStopJob.shouldStop(lastConnect = 100, disconnectedAt = 0))
     }
 
-    @Test fun aManualStopSurvivesABluetoothDropoutButNotTheNextDrive() {
-        val gap = CarReceiver.DROPOUT_MS
-        assertTrue(CarReceiver.startsOnConnect(userStopped = false, lastDisconnect = 1000, now = 1001))
-        assertFalse(CarReceiver.startsOnConnect(userStopped = true, lastDisconnect = 1000, now = 1000 + gap - 1))
-        assertTrue(CarReceiver.startsOnConnect(userStopped = true, lastDisconnect = 1000, now = 1000 + gap))
-        assertTrue("never disconnected yet: a long time ago", CarReceiver.startsOnConnect(userStopped = true, lastDisconnect = 0, now = gap))
-    }
-
     @Test fun carHotspotIsRecognizedByItsAddress() {
-        assertTrue(app.tslink.engine.hasCarAddress(listOf("192.168.50.254", "9.9.0.1")))
-        assertFalse(app.tslink.engine.hasCarAddress(listOf("192.168.50.254", "10.12.3.1")))
-        assertFalse(app.tslink.engine.hasCarAddress(emptyList()))
+        assertTrue(hasCarAddress(listOf("192.168.50.254", "9.9.0.1")))
+        assertFalse(hasCarAddress(listOf("192.168.50.254", "10.12.3.1")))
+        assertFalse(hasCarAddress(emptyList()))
     }
 
     @Test fun onlyAHotspotInterfaceCounts() {
-        for (n in listOf("ap_br_wlan2", "wlan1", "softap0", "ap0")) assertTrue(n, app.tslink.engine.isHotspotInterface(n))
-        for (n in listOf("tun0", "rmnet0", "lo", "ppp0")) assertFalse(n, app.tslink.engine.isHotspotInterface(n))
+        for (n in listOf("ap_br_wlan2", "wlan1", "softap0", "ap0")) assertTrue(n, isHotspotInterface(n))
+        for (n in listOf("tun0", "rmnet0", "lo", "ppp0")) assertFalse(n, isHotspotInterface(n))
     }
 
     @Test fun aHotspotAlreadyInCarModeIsLeftAlone() {
-        assertFalse(app.tslink.engine.hotspotNeedsStart(on = true, carUp = true))
-        assertTrue(app.tslink.engine.hotspotNeedsStart(on = true, carUp = false))
-        assertTrue(app.tslink.engine.hotspotNeedsStart(on = false, carUp = true))
+        assertFalse(hotspotNeedsStart(on = true, carUp = true))
+        assertTrue(hotspotNeedsStart(on = true, carUp = false))
+        assertTrue(hotspotNeedsStart(on = false, carUp = true))
     }
 }

@@ -536,7 +536,6 @@ class MainActivity : Activity() {
         call(onResult = { r ->
             if (r == "ok") {
                 carHotspotOn = true
-                Prefs.setCarHotspotOurs(this, true)
                 render()
                 showMessage("Car hotspot is on. Join it from the car, then open tslink.app.", Tone.OK)
             } else {

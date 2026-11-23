@@ -22,14 +22,13 @@ export function parseLayouts(raw: string | null): AppLayouts {
 
 export const nextLayout = (m: LayoutMode): LayoutMode => (m === 'auto' ? 'phone' : m === 'phone' ? 'tablet' : 'auto');
 
-export function withLayout(all: AppLayouts, pkg: string, mode: LayoutMode): AppLayouts {
+/** The overrides with [pkg] set; null if the list is full. */
+export function withLayout(all: AppLayouts, pkg: string, mode: LayoutMode): AppLayouts | null {
   const out = { ...all };
   if (mode === 'auto') delete out[pkg];
   else if (pkg in out || Object.keys(out).length < MAX_LAYOUTS) out[pkg] = mode;
+  else return null;
   return out;
 }
 
 export const layoutLabel = (m: LayoutMode) => `Layout: ${m === 'auto' ? 'Auto' : m === 'phone' ? 'Phone' : 'Tablet'}`;
-
-/** The override took (the list wasn't full): `after` is the result of withLayout. */
-export const layoutSaved = (after: AppLayouts, pkg: string, mode: LayoutMode) => mode === 'auto' || after[pkg] === mode;

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.IBinder
 import java.lang.reflect.Proxy
+import java.net.NetworkInterface
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
@@ -64,7 +65,7 @@ object Hotspot {
 
     /** The hotspot is up on the fixed car address. */
     fun carModeOn(): Boolean = hasCarAddress(
-        java.net.NetworkInterface.getNetworkInterfaces().toList()
+        NetworkInterface.getNetworkInterfaces().toList()
             .filter { it.isUp && isHotspotInterface(it.name) }
             .flatMap { i -> i.inetAddresses.toList().mapNotNull { it.hostAddress } },
     )
@@ -77,7 +78,7 @@ object Hotspot {
             if (!carModeOn()) return "off"
             Thread.sleep(OFF_POLL_MS)
         }
-        return "off"
+        return "still on"
     }
 
     private fun stop(tm: Any) {

@@ -5,16 +5,20 @@ import android.app.PendingIntent
 import android.media.MediaCodec
 import android.os.Build
 import android.os.Handler
-import android.os.SystemClock
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
+import java.io.IOException
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.IOException
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The engine: owns the network core, panes (virtual display + encoder each)
@@ -69,8 +73,9 @@ class Engine(
     private var layoutModes = emptyMap<String, LayoutMode>()
     private val reactNative = ReactNativeCache(AppLayout::installed)
     /** Reads APKs off the engine thread (a huge one mustn't stall touch and video). */
-    private val detector = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "app-detect").apply { isDaemon = true } }
-    private val scans = HashMap<String, java.util.concurrent.Future<Boolean>>()
+    private val detector = Executors.newSingleThreadExecutor { r -> Thread(r, "app-detect").apply { isDaemon = true } }
+    /** Per app: its read, running or done (dropped at each launch: it may have been updated). */
+    private val scans = HashMap<String, Future<Boolean>>()
     /** Per display: the app just launched and when; it counts until it has had time to show. */
     private val launching = HashMap<Int, Pair<String, Long>>()
     /** What plays on the phone now (sanitized `media`), sent again to a car that connects. */
@@ -153,6 +158,7 @@ class Engine(
     /** [pkg] is about to open: the display's density for it, before it reads its size. */
     private fun fitLayout(pane: Pane, pkg: String) {
         launching[pane.displayId] = pkg to SystemClock.uptimeMillis()
+        scans.remove(pkg)
         applyLayout(pane, listOf(pkg))
     }
 
@@ -174,10 +180,10 @@ class Engine(
     private fun wantsPhone(pkg: String): Boolean? {
         val mode = layoutModes[pkg] ?: LayoutMode.AUTO
         if (mode != LayoutMode.AUTO) return AppLayout.wantsPhone(mode, reactNative = false)
-        val scan = scans[pkg]?.takeUnless { it.isDone } ?: detector.submit(java.util.concurrent.Callable { reactNative.isReactNative(pkg) }).also { scans[pkg] = it }
+        val scan = scans.getOrPut(pkg) { detector.submit(Callable { reactNative.isReactNative(pkg) }) }
         return try {
-            scan.get(DETECT_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
-        } catch (_: java.util.concurrent.TimeoutException) {
+            scan.get(DETECT_WAIT_MS, TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
             null
         }
     }

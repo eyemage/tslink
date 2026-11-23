@@ -67,18 +67,11 @@ object Prefs {
     fun setupTicked(ctx: Context): Set<String> = prefs(ctx).getStringSet("setup_ticked", null).orEmpty().toSet()
     fun setSetupTicked(ctx: Context, names: Set<String>) = prefs(ctx).edit().putStringSet("setup_ticked", names).apply()
 
-    /** Last time the car connected (ms), to cancel a pending stop after a short dropout. */
-    fun lastCarDisconnect(ctx: Context): Long = prefs(ctx).getLong("car_disconnect_at", 0)
-    fun setLastCarDisconnect(ctx: Context, at: Long) = prefs(ctx).edit().putLong("car_disconnect_at", at).apply()
-
-    /** The user pressed Stop or Disconnect: a Bluetooth dropout doesn't undo that, the next drive does. */
+    /** The user pressed Stop or Disconnect: a Bluetooth dropout doesn't undo that; the car really leaving (CarStopJob) clears it. */
     fun userStopped(ctx: Context): Boolean = prefs(ctx).getBoolean("user_stopped", false)
     fun setUserStopped(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("user_stopped", on).apply()
 
-    /** TSLink turned the car hotspot on, so it may turn it off when the car leaves. */
-    fun carHotspotOurs(ctx: Context): Boolean = prefs(ctx).getBoolean("car_hotspot_ours", false)
-    fun setCarHotspotOurs(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("car_hotspot_ours", on).apply()
-
+    /** Last time the car connected (ms), to cancel a pending stop after a short dropout. */
     fun lastCarConnect(ctx: Context): Long = prefs(ctx).getLong("car_connect_at", 0)
     fun setLastCarConnect(ctx: Context, at: Long) = prefs(ctx).edit().putLong("car_connect_at", at).apply()
 

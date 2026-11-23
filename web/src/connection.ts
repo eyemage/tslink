@@ -9,6 +9,8 @@ import { LineSplitter } from './lines';
 import { PATH, PROTOCOL_VERSION, type PageMsg, type PaneLayout, type PhoneMsg } from './protocol';
 import { endpoint, type Settings } from './settings';
 
+import type { AppLayouts } from './applayout';
+
 export interface Status { s: 'idle' | 'connecting' | 'connected' | 'error'; text: string }
 
 export interface ConnectionHooks {
@@ -25,7 +27,7 @@ export interface ConnectionHooks {
   onLost(buf: ArrayBuffer): void;
   onRtt(ms: number): void;
   /** Per-app layout overrides, sent before the first layout so restored apps open right. */
-  appLayouts?(): Record<string, 'phone' | 'tablet'>;
+  appLayouts?(): AppLayouts;
 }
 
 const PING_MS = 20;

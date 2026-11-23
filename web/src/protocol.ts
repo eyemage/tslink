@@ -1,4 +1,5 @@
 // Wire protocol v2 (docs/PROTOCOL.md): types and the video stream header.
+import type { AppLayouts } from './applayout';
 
 import type { Codec } from './h26x';
 
@@ -101,7 +102,7 @@ export type PageMsg =
   | { t: 'close'; pane: number; pkg: string }
   | { t: 'close-all'; pane: number }
   /** Per-app layout overrides (hold menu); an app not listed is Auto. */
-  | { t: 'app-layouts'; apps: Record<string, 'phone' | 'tablet'> };
+  | { t: 'app-layouts'; apps: AppLayouts };
 
 // ---- main thread <-> decode worker ----
 

@@ -45,21 +45,20 @@ class CarStopJob : JobService() {
             var again = false
             try {
                 // Queued behind a reconnect? Then the car is back.
-                if (carGone()) withEngine { e ->
-                    // Bluetooth dropped but the car is still streaming over Wi-Fi: not gone yet.
-                    if (e.status().startsWith("car connected")) {
-                        again = true
-                        return@withEngine
-                    }
-                    e.stop()
-                    Prefs.setEngineWanted(app, false)
-                    CarSessionNotice.update(app, false)
-                    if (Prefs.carHotspotOurs(app)) {
-                        val off = e.hotspotOff()
+                if (carGone()) {
+                    Prefs.setUserStopped(app, false) // the drive is over: the next one starts TSLink
+                    withEngine { e ->
+                        // Bluetooth dropped but the car is still streaming over Wi-Fi: not gone yet.
+                        if (e.status().startsWith("car connected")) {
+                            again = true
+                            return@withEngine
+                        }
+                        e.stop()
+                        Prefs.setEngineWanted(app, false)
+                        CarSessionNotice.update(app, false)
+                        val off = e.hotspotOff() // only the car hotspot; a normal one stays
                         Log.i(TAG, "car gone: engine stopped, hotspot $off")
-                        if (off == "off") Prefs.setCarHotspotOurs(app, false) else again = true
-                    } else {
-                        Log.i(TAG, "car gone: engine stopped")
+                        if (off != "off") again = true
                     }
                 }
             } catch (t: Throwable) {

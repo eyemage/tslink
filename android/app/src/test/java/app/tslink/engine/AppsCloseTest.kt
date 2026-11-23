@@ -37,6 +37,8 @@ class AppsCloseTest {
         // Charging/fuel apps declare "maps" too, but get their own group.
         assertEquals("energy", Apps.category("com.xatori.Plugshare", android.content.pm.ApplicationInfo.CATEGORY_MAPS))
         assertEquals("energy", Apps.category("com.iternio.abrpapp", android.content.pm.ApplicationInfo.CATEGORY_MAPS))
+        assertEquals("energy", Apps.category("ua.ionity.mobile", android.content.pm.ApplicationInfo.CATEGORY_MAPS))
+        assertEquals("energy", Apps.category("com.cleevio.ionity.android.app", android.content.pm.ApplicationInfo.CATEGORY_MAPS))
         assertEquals("social", Apps.category("org.telegram.messenger", android.content.pm.ApplicationInfo.CATEGORY_PRODUCTIVITY))
         assertEquals("other", Apps.category("com.ubercab", android.content.pm.ApplicationInfo.CATEGORY_MAPS))
         assertEquals("other", Apps.category("ee.mtakso.client", android.content.pm.ApplicationInfo.CATEGORY_MAPS))

@@ -1,5 +1,6 @@
 package app.tslink.engine
 
+import android.content.pm.PackageManager
 import java.util.zip.ZipFile
 
 enum class LayoutMode { AUTO, PHONE, TABLET }
@@ -40,12 +41,13 @@ object AppLayout {
      * front, or an app still being read.
      */
     fun anyWantsPhone(front: List<String>, wants: (String) -> Boolean?): Boolean? {
-        val answers = front.map(wants)
-        return when {
-            answers.any { it == true } -> true
-            front.isEmpty() || answers.any { it == null } -> null
-            else -> false
+        var unknown = front.isEmpty()
+        for (pkg in front) when (wants(pkg)) {
+            true -> return true
+            null -> unknown = true
+            false -> Unit
         }
+        return if (unknown) null else false
     }
 
     /** The page's per-app overrides: valid ones only, capped. */
@@ -71,7 +73,7 @@ object AppLayout {
         info.lastUpdateTime to {
             paths.flatMap { path -> ZipFile(path).use { zip -> zip.entries().asSequence().take(MAX_ENTRIES).map { it.name }.toList() } }
         }
-    } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+    } catch (_: PackageManager.NameNotFoundException) {
         null
     }
 }

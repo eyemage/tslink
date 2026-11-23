@@ -30,11 +30,6 @@ class CarReceiver : BroadcastReceiver() {
         private const val TAG = "tslink-auto"
         /** Bluetooth drops briefly (call handoff, car screen reboot): wait before stopping. */
         const val STOP_DELAY_MS = 20_000L
-        /** Back within this after a disconnect: the same drive, so a manual Stop still holds. */
-        const val DROPOUT_MS = 120_000L
-
-        fun startsOnConnect(userStopped: Boolean, lastDisconnect: Long, now: Long) =
-            !userStopped || now - lastDisconnect >= DROPOUT_MS
     }
 
     enum class Action { START, STOP, NONE }
@@ -52,18 +47,15 @@ class CarReceiver : BroadcastReceiver() {
         Log.i(TAG, "car ${if (action == Action.START) "connected" else "disconnected"}")
         val app = context.applicationContext
         if (action == Action.STOP) {
-            Prefs.setLastCarDisconnect(app, System.currentTimeMillis())
             // Not for a short dropout (CarStopJob checks again).
             CarStopJob.schedule(app, STOP_DELAY_MS)
             return
         }
-        val now = System.currentTimeMillis()
-        Prefs.setLastCarConnect(app, now)
-        if (!startsOnConnect(Prefs.userStopped(app), Prefs.lastCarDisconnect(app), now)) {
+        Prefs.setLastCarConnect(app, System.currentTimeMillis())
+        if (Prefs.userStopped(app)) {
             Log.i(TAG, "stopped by the user this drive: staying off")
             return
         }
-        Prefs.setUserStopped(app, false)
         val pending = goAsync()
         carEvents.execute {
             try {
@@ -71,9 +63,7 @@ class CarReceiver : BroadcastReceiver() {
                     Prefs.setEngineWanted(app, true)
                     if (e.status() == "stopped") Log.i(TAG, "engine: ${e.startFor(app)}")
                     // Already in car mode (a dropout) stays up; a normal hotspot is switched.
-                    val hotspot = e.carHotspot(true)
-                    Log.i(TAG, "hotspot: $hotspot")
-                    if (hotspot == "ok") Prefs.setCarHotspotOurs(app, true)
+                    Log.i(TAG, "hotspot: ${e.carHotspot(true)}")
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "auto start failed: $t")

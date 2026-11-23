@@ -88,7 +88,7 @@ object Apps {
         ).forEach { put(it, "nav") }
         // EV charging, route planning for EVs, the car's own app, fuel stations.
         listOf(
-            "com.iternio.abrpapp", "com.teslamotors.tesla", "com.xatori.Plugshare", "com.chargemap.android",
+            "com.iternio.abrpapp", "ua.ionity.mobile", "com.cleevio.ionity.android.app", "com.teslamotors.tesla", "com.xatori.Plugshare", "com.chargemap.android",
             "com.chargepoint.network", "com.energy.eva.chargers", "com.tokamobile.TokaApp", "dev.abodnya.evua",
             "eu.ecofactor", "com.go.tou", "d2.android.apps.wog", "ua.upg",
         ).forEach { put(it, "energy") }
@@ -276,10 +276,8 @@ object Apps {
 
     /** The apps visible on a display, by their tasks' base activities. */
     fun visiblePackages(displayId: Int): List<String> {
-        val atm = taskManager ?: return emptyList()
+        val list = rootTaskInfos(displayId) ?: return emptyList()
         return try {
-            val list = atm.javaClass.getMethod("getAllRootTaskInfosOnDisplay", Int::class.javaPrimitiveType)
-                .invoke(atm, displayId) as List<*>
             list.filterNotNull()
                 .filter { runCatching { it.javaClass.getField("visible").getBoolean(it) }.getOrDefault(true) }
                 .mapNotNull { (it.javaClass.getField("baseActivity").get(it) as? ComponentName)?.packageName }
@@ -292,11 +290,19 @@ object Apps {
 
     /** Root tasks on a display with the packages in them (hidden API); null if unavailable. */
     private fun tasksOn(displayId: Int): List<Pair<Int, Set<String>>>? {
+        val list = rootTaskInfos(displayId) ?: return null
+        return try {
+            taskInfos(list).map { (id, pkgs, _) -> id to pkgs }
+        } catch (e: Exception) {
+            Log.w(TAG, "task list: $e")
+            null
+        }
+    }
+
+    private fun rootTaskInfos(displayId: Int): List<*>? {
         val atm = taskManager ?: return null
         return try {
-            val list = atm.javaClass.getMethod("getAllRootTaskInfosOnDisplay", Int::class.javaPrimitiveType)
-                .invoke(atm, displayId) as List<*>
-            taskInfos(list).map { (id, pkgs, _) -> id to pkgs }
+            atm.javaClass.getMethod("getAllRootTaskInfosOnDisplay", Int::class.javaPrimitiveType).invoke(atm, displayId) as List<*>
         } catch (e: Exception) {
             Log.w(TAG, "task list: $e")
             null

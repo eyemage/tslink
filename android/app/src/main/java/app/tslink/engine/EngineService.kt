@@ -148,7 +148,7 @@ class EngineService : IEngine.Stub() {
     }
 
     override fun hotspotOff(): String = if (!fromTSLink()) "denied" else try {
-        Hotspot.off()
+        if (Hotspot.carModeOn()) Hotspot.off() else "off" // a normal hotspot isn't ours to turn off
     } catch (t: Throwable) {
         Log.e(TAG, "hotspot off failed", t)
         "error: $t"
