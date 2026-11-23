@@ -115,8 +115,14 @@ Page -> phone:
 - `notif-open`: the driver tapped a notification banner; the phone opens it
   on pane 0 (the app's content intent, or the app itself). Unknown ids are
   ignored.
-- `layout.dpi`: biggest UI that keeps apps in tablet layout (shortest side ~640 dp, 200-260 x devicePixelRatio);
-  a change re-creates the pane (apps re-layout for the new density).
+- `layout.dpi`: the page's density for the pane; a change re-creates it. The
+  phone then gives the car display its own density and a logical size with
+  600 dp on the short side (Compact: 640 dp), scaled down to the stream, because
+  some apps (React Native) size themselves with the phone's density. Touch
+  coordinates stay in stream pixels; the phone scales them.
+- `app-sizes`: `{"t":"app-sizes","apps":{"<package>":"compact"}}`, the per-app
+  Size overrides from the hold menu (an app not listed is Normal; at most 64).
+  Sent before the first `layout` of a session and on every change.
 - `layout`: the page decides pane sizes (main area = screen minus the app
   sidebar). Width and height must be even. The phone (re)creates one virtual
   display + encoder per pane.

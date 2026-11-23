@@ -22,7 +22,7 @@ density (360) whatever display they are on. On a car display at its own density
 |---|---|
 | Phone density per app at 1072x918 | correct, but bars on portrait-locked apps and permission dialogs cut off |
 | 1340x1148 at 360 (510 dp) | portrait-locked apps sideways |
-| 1578x1350 at 360 (600 dp) | correct and full width: chosen |
-| 1678x1437 at 360 (640 dp) | same, smaller text: Compact |
+| 1576x1350 at 360 (600 dp; the build computes 1578x1350) | correct and full width: chosen |
+| 1678x1437 at 360 (640 dp; Compact computes 1682x1440) | same, smaller text: Compact |
 | Encoding at the larger size | no gain (the car shows about 1036 px), 2.4x the work |
 | Android's per-app full-screen aspect ratio | changes the app on the phone too |

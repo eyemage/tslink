@@ -1,6 +1,7 @@
 package app.tslink.engine
 
 import kotlin.math.ceil
+import kotlin.math.floor
 
 /** How much fits on the car display for an app (hold menu): the short side in dp. */
 enum class AppSize(val shortDp: Int) { NORMAL(600), COMPACT(640) }
@@ -15,21 +16,41 @@ enum class AppSize(val shortDp: Int) { NORMAL(600), COMPACT(640) }
  */
 object CarSize {
     const val MAX_OVERRIDES = 64
+    /** Size changes reconfigure every app on the display: at most this often (the guard applies the latest). */
+    const val MIN_CHANGE_MS = 1_000L
+    /** Android clamps a forced size to this many times the display's longest side. */
+    private const val MAX_SCALE = 3.0
+    /** Each app's buffers grow with the logical size. */
+    private const val MAX_LONG_SIDE = 4096
     private val VALID_PKG = Regex("^[A-Za-z0-9_.]{1,128}$")
 
-    /** Logical (w, h) for a [w]x[h] stream: even, same shape, never smaller than the stream. */
+    /**
+     * Logical (w, h) for a [w]x[h] stream: even, same shape, never smaller than
+     * the stream. A very small or wide pane gets as much as Android accepts.
+     */
     fun logical(w: Int, h: Int, phoneDpi: Int, size: AppSize): Pair<Int, Int> {
         val short = minOf(w, h)
+        val long = maxOf(w, h)
         val needed = ceil(size.shortDp * phoneDpi / 160.0).toInt()
         if (needed <= short) return w to h
-        fun up(side: Int) = if (side == short) evenUp(needed.toDouble()) else evenUp(side * needed.toDouble() / short)
+        val wanted = needed.toDouble() / short
+        val limit = minOf(MAX_SCALE, MAX_LONG_SIDE.toDouble() / long)
+        if (limit < wanted) return evenDown(w * limit) to evenDown(h * limit)
+        fun up(side: Int) = if (side == short) evenUp(needed.toDouble()) else evenUp(side * wanted)
         return up(w) to up(h)
     }
 
     private fun evenUp(v: Double) = ceil(v / 2).toInt() * 2
 
-    /** A coordinate on the stream as a coordinate on the display. */
-    fun toLogical(v: Float, stream: Int, logical: Int) = v * logical / stream
+    private fun evenDown(v: Double) = floor(v / 2).toInt() * 2
+
+    /** A coordinate on the stream as one on the display, always on it. */
+    fun toLogical(v: Float, stream: Int, logical: Int): Float {
+        val mapped = v * logical / stream
+        return if (mapped.isNaN()) 0f else mapped.coerceIn(0f, (logical - 1).toFloat())
+    }
+
+    fun mayChange(lastChange: Long?, now: Long) = lastChange == null || now - lastChange >= MIN_CHANGE_MS
 
     /**
      * The apps that decide the size: one just launched (it isn't visible yet

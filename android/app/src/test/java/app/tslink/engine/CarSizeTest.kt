@@ -30,7 +30,10 @@ class CarSizeTest {
     @Test fun touchFollowsTheLogicalSize() {
         assertEquals(789f, CarSize.toLogical(536f, 1072, 1578), 0.01f)
         assertEquals(0f, CarSize.toLogical(0f, 1072, 1578), 0.01f)
-        assertEquals(1350f, CarSize.toLogical(918f, 918, 1350), 0.01f)
+        assertEquals("the last pixel, not past it", 1349f, CarSize.toLogical(918f, 918, 1350), 0.01f)
+        assertEquals(0f, CarSize.toLogical(-5f, 1072, 1578), 0.01f)
+        assertEquals(1577f, CarSize.toLogical(1e39f, 1072, 1578), 0.01f)
+        assertEquals(0f, CarSize.toLogical(Float.NaN, 1072, 1578), 0.01f)
     }
 
     @Test fun overridesFromThePageAreChecked() {
@@ -55,5 +58,21 @@ class CarSizeTest {
         assertEquals(AppSize.COMPACT, CarSize.sizeFor(listOf("c.app"), compact))
         assertEquals("a dialog over it doesn't resize it", AppSize.COMPACT, CarSize.sizeFor(listOf("dialog.app", "c.app"), compact))
         assertNull("nothing in front: leave it", CarSize.sizeFor(emptyList(), compact))
+    }
+
+    @Test fun smallPanesStayWithinWhatAndroidAccepts() {
+        // Android clamps a forced size to 3x the display's longest side.
+        assertEquals(1200 to 1200, CarSize.logical(400, 400, 360, AppSize.NORMAL))
+        assertEquals(960 to 720, CarSize.logical(320, 240, 360, AppSize.NORMAL))
+    }
+
+    @Test fun veryWidePanesAreCappedKeepingTheirShape() {
+        assertEquals(4096 to 818, CarSize.logical(2000, 400, 360, AppSize.NORMAL))
+    }
+
+    @Test fun sizeChangesAreSpacedOut() {
+        assertEquals(true, CarSize.mayChange(lastChange = null, now = 5))
+        assertEquals(false, CarSize.mayChange(lastChange = 1000, now = 1000 + CarSize.MIN_CHANGE_MS - 1))
+        assertEquals(true, CarSize.mayChange(lastChange = 1000, now = 1000 + CarSize.MIN_CHANGE_MS))
     }
 }

@@ -60,7 +60,7 @@ class Pane(
             configureEncoder(bitrate(level))
             val s = encoder.createInputSurface().also { surface = it }
             encoder.start()
-            // A scaled-down display keeps the layout the car asked for (same dp size).
+            // Its density until setSize gives it the phone's (before any app opens on it).
             val d = createDisplay(scaledDpi(dpi, requestedWidth, width), s).also { display = it }
             displayId = d.display.displayId
             keyboardOnCar(displayId)
@@ -277,6 +277,7 @@ class Pane(
     private var size: AppSize? = null
     /** This Android has no such window manager calls: stop trying. */
     private var sizeUnavailable = false
+    private var lastSizeChange: Long? = null
     private var logicalWidth = 0
     private var logicalHeight = 0
 
@@ -286,14 +287,27 @@ class Pane(
      */
     fun setSize(s: AppSize) {
         if (s == size || sizeUnavailable) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!CarSize.mayChange(lastSizeChange, now)) return
+        lastSizeChange = now
         try {
             val wm = Shell.service("window", "android.view.IWindowManager")!!
             val c = wm.javaClass
             val int = Int::class.javaPrimitiveType
             val phone = c.getMethod("getBaseDisplayDensity", int).invoke(wm, 0) as Int
             val (w, h) = CarSize.logical(width, height, phone, s)
+            // Android 16+ does this itself at tablet width; 12-15 would let portrait-locked apps rotate the display.
+            if (Build.VERSION.SDK_INT in 31..35) {
+                runCatching { c.getMethod("setIgnoreOrientationRequest", int, Boolean::class.javaPrimitiveType).invoke(wm, displayId, true) }
+            }
             c.getMethod("setForcedDisplaySize", int, int, int).invoke(wm, displayId, w, h)
-            c.getMethod("setForcedDisplayDensityForUser", int, int, int).invoke(wm, displayId, phone, USER_CURRENT)
+            try {
+                c.getMethod("setForcedDisplayDensityForUser", int, int, int).invoke(wm, displayId, phone, USER_CURRENT)
+            } catch (e: Exception) {
+                // All or nothing: touch scaling has to match what the display really is.
+                c.getMethod("clearForcedDisplaySize", int).invoke(wm, displayId)
+                throw e
+            }
             logicalWidth = w
             logicalHeight = h
             size = s
@@ -301,7 +315,23 @@ class Pane(
         } catch (e: Exception) {
             val cause = Shell.cause(e)
             if (cause is NoSuchMethodException) sizeUnavailable = true
+            logicalWidth = 0 // back to the display's own size (or never left it)
+            logicalHeight = 0
+            size = null
             Log.w(TAG, "pane $id: size change failed: $cause")
+        }
+    }
+
+    /** Android 13 and older keep forced sizes by display id, which can be reused. */
+    private fun clearSize() {
+        if (size == null || Build.VERSION.SDK_INT >= 34) return
+        try {
+            val wm = Shell.service("window", "android.view.IWindowManager")!!
+            val int = Int::class.javaPrimitiveType
+            wm.javaClass.getMethod("clearForcedDisplaySize", int).invoke(wm, displayId)
+            wm.javaClass.getMethod("clearForcedDisplayDensityForUser", int, int).invoke(wm, displayId, USER_CURRENT)
+        } catch (e: Exception) {
+            Log.w(TAG, "pane $id: size reset failed: ${Shell.cause(e)}")
         }
     }
 
@@ -314,6 +344,7 @@ class Pane(
     )
 
     fun release() {
+        clearSize()
         awake?.release()
         running = false
         thread?.join() // drain loop wakes at least every 100 ms
