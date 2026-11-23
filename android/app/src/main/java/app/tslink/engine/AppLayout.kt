@@ -16,6 +16,7 @@ object AppLayout {
     private val VALID_PKG = Regex("^[A-Za-z0-9_.]{1,128}$")
     private val NATIVE_LIB = Regex("^lib/[^/]+/libreactnative(jni)?\\.so$")
     private const val JS_BUNDLE = "assets/index.android.bundle"
+    private val PERMISSION_DIALOGS = setOf("com.google.android.permissioncontroller", "com.android.permissioncontroller")
     /** Per APK: more than any real app has. */
     private const val MAX_ENTRIES = 200_000
 
@@ -29,11 +30,19 @@ object AppLayout {
     }
 
     /**
-     * The apps that decide the density: one just launched (it isn't visible
-     * yet while it starts), else whatever is visible on the display.
+     * The apps that decide the density: a permission dialog first (at phone
+     * density its buttons don't fit the car display's height), then one just
+     * launched (it isn't visible yet while it starts), else what is visible.
      */
-    fun frontPackages(visible: List<String>, launching: String?, launchAgeMs: Long, graceMs: Long): List<String> =
-        if (launching != null && launchAgeMs < graceMs) listOf(launching) else visible
+    fun frontPackages(visible: List<String>, launching: String?, launchAgeMs: Long, graceMs: Long): List<String> {
+        visible.firstOrNull(::isPermissionDialog)?.let { return listOf(it) }
+        return if (launching != null && launchAgeMs < graceMs) listOf(launching) else visible
+    }
+
+    fun isPermissionDialog(pkg: String) = pkg in PERMISSION_DIALOGS
+
+    /** What a task counts as: its base app, unless a permission dialog is on top of it. */
+    fun taskPackage(base: String?, top: String?): String? = top?.takeIf(::isPermissionDialog) ?: base
 
     /**
      * Phone layout if any front app wants it (a dialog from another app over it

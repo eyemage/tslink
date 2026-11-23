@@ -274,13 +274,16 @@ object Apps {
     /** Whether [pkg] has a task on [displayId]; null if that can't be read. */
     fun isOn(pkg: String, displayId: Int): Boolean? = tasksOn(displayId)?.any { (_, pkgs) -> pkg in pkgs }
 
-    /** The apps visible on a display, by their tasks' base activities. */
+    /** The apps visible on a display, by their tasks' base activities (or a permission dialog on top). */
     fun visiblePackages(displayId: Int): List<String> {
         val list = rootTaskInfos(displayId) ?: return emptyList()
         return try {
             list.filterNotNull()
                 .filter { runCatching { it.javaClass.getField("visible").getBoolean(it) }.getOrDefault(true) }
-                .mapNotNull { (it.javaClass.getField("baseActivity").get(it) as? ComponentName)?.packageName }
+                .mapNotNull { info ->
+                    fun pkg(field: String) = (info.javaClass.getField(field).get(info) as? ComponentName)?.packageName
+                    AppLayout.taskPackage(pkg("baseActivity"), pkg("topActivity"))
+                }
                 .distinct()
         } catch (e: Exception) {
             Log.w(TAG, "visible tasks: $e")

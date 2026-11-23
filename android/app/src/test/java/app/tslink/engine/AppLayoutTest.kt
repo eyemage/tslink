@@ -81,4 +81,23 @@ class AppLayoutTest {
     @Test fun aFailedLookupCountsAsNot() {
         assertFalse(ReactNativeCache { _ -> throw SecurityException("no") }.isReactNative("a.b"))
     }
+
+    @Test fun aPermissionDialogGetsTheRoomyLayout() {
+        val dialog = "com.google.android.permissioncontroller"
+        assertTrue(AppLayout.isPermissionDialog(dialog))
+        assertTrue(AppLayout.isPermissionDialog("com.android.permissioncontroller"))
+        assertFalse(AppLayout.isPermissionDialog("com.iternio.abrpapp"))
+        // Over the app that asked, and even while that app is still "launching".
+        assertEquals(listOf(dialog), AppLayout.frontPackages(listOf("rn.app", dialog), "rn.app", 1000, 5000))
+        assertEquals(listOf(dialog), AppLayout.frontPackages(listOf(dialog), null, 0, 5000))
+    }
+
+    @Test fun theDialogInsideAnAppsTaskCounts() {
+        val dialog = "com.google.android.permissioncontroller"
+        assertEquals(dialog, AppLayout.taskPackage(base = "rn.app", top = dialog))
+        assertEquals("rn.app", AppLayout.taskPackage(base = "rn.app", top = "other.app"))
+        assertEquals("rn.app", AppLayout.taskPackage(base = "rn.app", top = null))
+        assertEquals(dialog, AppLayout.taskPackage(base = null, top = dialog))
+        assertEquals(null, AppLayout.taskPackage(base = null, top = "other.app"))
+    }
 }
