@@ -15,6 +15,7 @@ import { parseMedia, subtitle, type NowPlaying } from './media';
 import { drawQr, newSecret, pairedCode, pairingView, qrModules, qrStatusText, qrText } from './pairing';
 import { PairSession } from './pairsession';
 import { errorText, helpFor } from './help';
+import { LAYOUTS_KEY, layoutLabel, nextLayout, parseLayouts, withLayout, type AppLayouts, type LayoutMode } from './applayout';
 import { attachLongPress } from './longpress';
 import { addPin, isPinned, MAX_PINS, parsePins, PINS_KEY, removePin, unpinnedRecents } from './pins';
 import { filterApps } from './search';
@@ -196,6 +197,7 @@ const conn = new Connection({
   onFrame: forwardFrame,
   onLost: (buf) => toWorker({ type: 'lost', buf }, [buf]),
   onRtt: (ms) => rtt.push(ms),
+  appLayouts: () => appLayouts,
 });
 
 function send(m: PageMsg) {
@@ -859,6 +861,11 @@ $('search-clear').addEventListener('click', () => { setQuery(''); $('search').bl
 
 // ---------- app actions (long press on a launcher tile or a sidebar app) ----------
 
+/** "Phone layout" overrides per app (hold menu), kept on this car. */
+let appLayouts: AppLayouts = {};
+try { appLayouts = parseLayouts(localStorage.getItem(LAYOUTS_KEY)); } catch { /* no storage: all Auto */ }
+const layoutOf = (pkg: string): LayoutMode => appLayouts[pkg] ?? 'auto';
+
 let sheetApp: AppInfo | null = null;
 let sheetShownAt = 0;
 
@@ -874,6 +881,7 @@ function openSheet(a: AppInfo) {
   else if (full) pin.textContent = `Sidebar full (${MAX_PINS}): unpin one first`;
   else pin.textContent = 'Pin to sidebar';
   pin.disabled = full;
+  $('sheet-layout').textContent = layoutLabel(layoutOf(a.pkg));
   $('sheet-close').hidden = !recents.some((r) => r.pkg === a.pkg); // only running apps
   $('sheet').hidden = false;
 }
@@ -901,6 +909,12 @@ $('sheet-pin').addEventListener('click', sheetAction((a) => {
   if (next) { setPins(next); toast(`${a.label || a.pkg} pinned to the sidebar`); }
 }));
 $('sheet-close').addEventListener('click', sheetAction((a) => closeApp(a.pkg)));
+$('sheet-layout').addEventListener('click', sheetAction((a) => {
+  appLayouts = withLayout(appLayouts, a.pkg, nextLayout(layoutOf(a.pkg)));
+  try { localStorage.setItem(LAYOUTS_KEY, JSON.stringify(appLayouts)); } catch { /* this session only */ }
+  conn.send({ t: 'app-layouts', apps: appLayouts });
+  toast(`${a.label || a.pkg}: ${layoutLabel(layoutOf(a.pkg))}`);
+}));
 $('sheet-cancel').addEventListener('click', sheetAction(() => {}));
 // A tap beside the card closes it.
 $('sheet').addEventListener('click', (e) => {

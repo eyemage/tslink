@@ -24,6 +24,8 @@ export interface ConnectionHooks {
   /** A video stream that ended with an error; `buf` holds whatever arrived. */
   onLost(buf: ArrayBuffer): void;
   onRtt(ms: number): void;
+  /** Per-app layout overrides, sent before the first layout so restored apps open right. */
+  appLayouts?(): Record<string, 'on' | 'off'>;
 }
 
 const PING_MS = 20;
@@ -197,6 +199,8 @@ export class Connection {
     this.hooks.onSession();
     const codecs = await this.hooks.codecs();
     this.send({ t: 'hello', v: PROTOCOL_VERSION, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, codecs, icons: 'hash' });
+    const layouts = this.hooks.appLayouts?.();
+    if (layouts) this.send({ t: 'app-layouts', apps: layouts });
     const panes = this.hooks.layout();
     this.send({ t: 'layout', panes });
     this.send({ t: 'apps' });

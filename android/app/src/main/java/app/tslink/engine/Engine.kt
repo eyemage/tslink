@@ -60,6 +60,9 @@ class Engine(
     private var codec = "h264"
     private var level = 800
     private var apps: Apps.Listing? = null
+    /** Per-app "Phone layout" overrides from the car page. */
+    private var layoutModes = emptyMap<String, LayoutMode>()
+    private val reactNative = ReactNativeCache(AppLayout::installed)
     /** What plays on the phone now (sanitized `media`), sent again to a car that connects. */
     private var media: JSONObject? = null
     /** Notifications still on the phone, re-sent to a car that (re)connects. */
@@ -127,6 +130,8 @@ class Engine(
                         Log.w(TAG, "closed on the car display (not allowed there): $closed")
                         error("That screen isn't available in the car")
                     }
+                    // Apps also come to the front by themselves (back, links, closing another).
+                    Apps.topPackage(pane.displayId)?.let { fitLayout(pane, it) }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "guard: $e") // never take the engine down
@@ -134,6 +139,10 @@ class Engine(
             handler.postDelayed(this, GUARD_MS)
         }
     }
+
+    /** The display's density for [pkg]: the phone's for apps that need it. */
+    private fun fitLayout(pane: Pane, pkg: String) =
+        pane.setPhoneLayout(AppLayout.wantsPhone(layoutModes[pkg] ?: LayoutMode.AUTO, reactNative.isReactNative(pkg)))
 
     /**
      * Open a notification on the car. Android 14+ silently drops background
@@ -145,6 +154,7 @@ class Engine(
     fun openNotification(intent: PendingIntent?, pkg: String, displayId: Int) = post {
         val pane = panes[0]?.takeIf { it.displayId == displayId } ?: return@post
         Apps.mainActivity(listing(), pkg)?.let { cls ->
+            fitLayout(pane, pkg)
             if (Apps.launch(pkg, cls, pane.displayId)) lastLaunch[0] = pkg to cls
         }
         if (intent == null) return@post
@@ -331,6 +341,7 @@ class Engine(
                 val cls = m.getString("cls")
                 // Only apps from the launcher list: the engine has shell rights.
                 if ((pkg to cls) !in listing().components) return error("unknown app")
+                fitLayout(pane, pkg) // before it starts: it reads its size at startup
                 if (Apps.launch(pkg, cls, pane.displayId)) {
                     lastLaunch[id] = pkg to cls
                     send(JSONObject().put("t", "launched").put("pane", id).put("pkg", pkg))
@@ -354,6 +365,11 @@ class Engine(
                 if (m.getString("k") == "back") Input.key(pane.displayId, KeyEvent.KEYCODE_BACK)
             }
             "keyframe" -> panes[m.optInt("pane", 0)]?.requestKeyframe()
+            "app-layouts" -> {
+                val given = m.optJSONObject("apps") ?: return
+                layoutModes = AppLayout.parseModes(given.keys().asSequence().map { it to given.optString(it) }.asIterable())
+                for (pane in panes.values) Apps.topPackage(pane.displayId)?.let { fitLayout(pane, it) }
+            }
             "media-cmd" -> {
                 val a = m.optString("a")
                 if (a in Media.COMMANDS) toApp?.invoke(JSONObject().put("t", "media-cmd").put("a", a))
@@ -421,7 +437,10 @@ class Engine(
             if (pane.sharesPhonePower) phonePower.start()
             handler.removeCallbacks(guard)
             handler.postDelayed(guard, GUARD_MS)
-            lastLaunch[id]?.let { (pkg, cls) -> Apps.launch(pkg, cls, pane.displayId) }
+            lastLaunch[id]?.let { (pkg, cls) ->
+                fitLayout(pane, pkg)
+                Apps.launch(pkg, cls, pane.displayId)
+            }
         }
         val pane = panes[id] ?: return
         send(

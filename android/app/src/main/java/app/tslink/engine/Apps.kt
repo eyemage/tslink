@@ -274,6 +274,21 @@ object Apps {
     /** Whether [pkg] has a task on [displayId]; null if that can't be read. */
     fun isOn(pkg: String, displayId: Int): Boolean? = tasksOn(displayId)?.any { (_, pkgs) -> pkg in pkgs }
 
+    /** The app in front on a display (its task's base, so a dialog from another package doesn't count). */
+    fun topPackage(displayId: Int): String? {
+        val atm = taskManager ?: return null
+        return try {
+            val list = atm.javaClass.getMethod("getAllRootTaskInfosOnDisplay", Int::class.javaPrimitiveType)
+                .invoke(atm, displayId) as List<*>
+            val top = list.filterNotNull().firstOrNull { runCatching { it.javaClass.getField("visible").getBoolean(it) }.getOrDefault(true) }
+                ?: return null
+            (top.javaClass.getField("baseActivity").get(top) as? ComponentName)?.packageName
+        } catch (e: Exception) {
+            Log.w(TAG, "top task: $e")
+            null
+        }
+    }
+
     /** Root tasks on a display with the packages in them (hidden API); null if unavailable. */
     private fun tasksOn(displayId: Int): List<Pair<Int, Set<String>>>? {
         val atm = taskManager ?: return null

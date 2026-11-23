@@ -99,7 +99,9 @@ export type PageMsg =
   | { t: 'media-cmd'; a: 'play' | 'pause' | 'next' | 'prev' }
   /** Close one app on the pane, or all of them (removes their tasks; no force-stop). */
   | { t: 'close'; pane: number; pkg: string }
-  | { t: 'close-all'; pane: number };
+  | { t: 'close-all'; pane: number }
+  /** Per-app "Phone layout" overrides (hold menu); an app not listed is Auto. */
+  | { t: 'app-layouts'; apps: Record<string, 'on' | 'off'> };
 
 // ---- main thread <-> decode worker ----
 

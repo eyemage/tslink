@@ -243,6 +243,7 @@ class Pane(
     }
 
     companion object {
+        private const val USER_CURRENT = -2
         /** Density for a display shrunk from [requested] to [actual] px wide, so its dp size stays. */
         fun scaledDpi(dpi: Int, requested: Int, actual: Int): Int =
             if (actual >= requested) dpi else (dpi.toLong() * actual / requested).toInt().coerceAtLeast(72)
@@ -272,7 +273,42 @@ class Pane(
         }
     }
 
+    /** The display currently has the phone's density ([AppLayout]). */
+    private var phoneLayout = false
+    /** Hidden window manager calls refused: stop trying for this display. */
+    private var layoutFailed = false
+
+    /**
+     * Give the car display the phone's density, or back to its own. Orientation
+     * requests are ignored meanwhile: below tablet width Android would turn
+     * portrait-locked apps sideways on this landscape display. Apps redraw;
+     * the display and the encoder stay.
+     */
+    fun setPhoneLayout(on: Boolean) {
+        if (on == phoneLayout || layoutFailed) return
+        try {
+            val wm = Shell.service("window", "android.view.IWindowManager")!!
+            val c = wm.javaClass
+            val int = Int::class.javaPrimitiveType
+            val ignore = c.getMethod("setIgnoreOrientationRequest", int, Boolean::class.javaPrimitiveType)
+            if (on) {
+                val phone = c.getMethod("getBaseDisplayDensity", int).invoke(wm, 0) as Int
+                ignore.invoke(wm, displayId, true)
+                c.getMethod("setForcedDisplayDensityForUser", int, int, int).invoke(wm, displayId, phone, USER_CURRENT)
+            } else {
+                c.getMethod("clearForcedDisplayDensityForUser", int, int).invoke(wm, displayId, USER_CURRENT)
+                ignore.invoke(wm, displayId, false)
+            }
+            phoneLayout = on
+            Log.i(TAG, "pane $id: ${if (on) "phone" else "car"} density")
+        } catch (e: Exception) {
+            layoutFailed = true
+            Log.w(TAG, "pane $id: density change failed: ${Shell.cause(e)}")
+        }
+    }
+
     fun release() {
+        setPhoneLayout(false) // not left behind in the system's per-display settings
         awake?.release()
         running = false
         thread?.join() // drain loop wakes at least every 100 ms
