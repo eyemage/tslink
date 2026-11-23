@@ -15,7 +15,7 @@ import { parseMedia, subtitle, type NowPlaying } from './media';
 import { drawQr, newSecret, pairedCode, pairingView, qrModules, qrStatusText, qrText } from './pairing';
 import { PairSession } from './pairsession';
 import { errorText, helpFor } from './help';
-import { LAYOUTS_KEY, layoutLabel, nextLayout, parseLayouts, withLayout, type AppLayouts, type LayoutMode } from './applayout';
+import { nextSize, parseSizes, SIZES_KEY, sizeLabel, withSize, type AppSize, type AppSizes } from './appsize';
 import { attachLongPress } from './longpress';
 import { addPin, isPinned, MAX_PINS, parsePins, PINS_KEY, removePin, unpinnedRecents } from './pins';
 import { filterApps } from './search';
@@ -197,7 +197,7 @@ const conn = new Connection({
   onFrame: forwardFrame,
   onLost: (buf) => toWorker({ type: 'lost', buf }, [buf]),
   onRtt: (ms) => rtt.push(ms),
-  appLayouts: () => appLayouts,
+  appSizes: () => appSizes,
 });
 
 function send(m: PageMsg) {
@@ -861,10 +861,10 @@ $('search-clear').addEventListener('click', () => { setQuery(''); $('search').bl
 
 // ---------- app actions (long press on a launcher tile or a sidebar app) ----------
 
-/** Layout overrides per app (hold menu), kept on this car. */
-let appLayouts: AppLayouts = {};
-try { appLayouts = parseLayouts(localStorage.getItem(LAYOUTS_KEY)); } catch { /* no storage: all Auto */ }
-const layoutOf = (pkg: string): LayoutMode => appLayouts[pkg] ?? 'auto';
+/** Size overrides per app (hold menu), kept on this car. */
+let appSizes: AppSizes = {};
+try { appSizes = parseSizes(localStorage.getItem(SIZES_KEY)); } catch { /* no storage: all Normal */ }
+const sizeOf = (pkg: string): AppSize => appSizes[pkg] ?? 'normal';
 
 let sheetApp: AppInfo | null = null;
 let sheetShownAt = 0;
@@ -881,7 +881,7 @@ function openSheet(a: AppInfo) {
   else if (full) pin.textContent = `Sidebar full (${MAX_PINS}): unpin one first`;
   else pin.textContent = 'Pin to sidebar';
   pin.disabled = full;
-  $('sheet-layout').textContent = layoutLabel(layoutOf(a.pkg));
+  $('sheet-size').textContent = sizeLabel(sizeOf(a.pkg));
   $('sheet-close').hidden = !recents.some((r) => r.pkg === a.pkg); // only running apps
   $('sheet').hidden = false;
 }
@@ -909,13 +909,13 @@ $('sheet-pin').addEventListener('click', sheetAction((a) => {
   if (next) { setPins(next); toast(`${a.label || a.pkg} pinned to the sidebar`); }
 }));
 $('sheet-close').addEventListener('click', sheetAction((a) => closeApp(a.pkg)));
-$('sheet-layout').addEventListener('click', sheetAction((a) => {
-  const next = withLayout(appLayouts, a.pkg, nextLayout(layoutOf(a.pkg)));
-  if (!next) { toast('Too many apps with their own layout: set one back to Auto'); return; }
-  appLayouts = next;
-  try { localStorage.setItem(LAYOUTS_KEY, JSON.stringify(appLayouts)); } catch { /* this session only */ }
-  conn.send({ t: 'app-layouts', apps: appLayouts });
-  toast(`${a.label || a.pkg}: ${layoutLabel(layoutOf(a.pkg))}`);
+$('sheet-size').addEventListener('click', sheetAction((a) => {
+  const next = withSize(appSizes, a.pkg, nextSize(sizeOf(a.pkg)));
+  if (!next) { toast('Too many apps with their own size: set one back to Normal'); return; }
+  appSizes = next;
+  try { localStorage.setItem(SIZES_KEY, JSON.stringify(appSizes)); } catch { /* this session only */ }
+  conn.send({ t: 'app-sizes', apps: appSizes });
+  toast(`${a.label || a.pkg}: ${sizeLabel(sizeOf(a.pkg))}`);
 }));
 $('sheet-cancel').addEventListener('click', sheetAction(() => {}));
 // A tap beside the card closes it.

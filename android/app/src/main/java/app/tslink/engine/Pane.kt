@@ -273,42 +273,47 @@ class Pane(
         }
     }
 
-    /** The display currently has the phone's density ([AppLayout]). */
-    private var phoneLayout = false
+    /** What the display is set to; null until the first [setSize]. */
+    private var size: AppSize? = null
     /** This Android has no such window manager calls: stop trying. */
-    private var layoutFailed = false
+    private var sizeUnavailable = false
+    private var logicalWidth = 0
+    private var logicalHeight = 0
 
     /**
-     * Give the car display the phone's density, or back to its own. Orientation
-     * requests are ignored from then on: below tablet width Android would turn
-     * portrait-locked apps sideways on this landscape display, and setting it
-     * back to false would do the same at the car's density too. Apps redraw;
-     * the display and the encoder stay.
+     * The display's logical size at the phone's density ([CarSize]). Apps
+     * redraw; the display and the encoder stay.
      */
-    fun setPhoneLayout(on: Boolean) {
-        if (on == phoneLayout || layoutFailed) return
+    fun setSize(s: AppSize) {
+        if (s == size || sizeUnavailable) return
         try {
             val wm = Shell.service("window", "android.view.IWindowManager")!!
             val c = wm.javaClass
             val int = Int::class.javaPrimitiveType
-            if (on) {
-                val phone = c.getMethod("getBaseDisplayDensity", int).invoke(wm, 0) as Int
-                c.getMethod("setIgnoreOrientationRequest", int, Boolean::class.javaPrimitiveType).invoke(wm, displayId, true)
-                c.getMethod("setForcedDisplayDensityForUser", int, int, int).invoke(wm, displayId, phone, USER_CURRENT)
-            } else {
-                c.getMethod("clearForcedDisplayDensityForUser", int, int).invoke(wm, displayId, USER_CURRENT)
-            }
-            phoneLayout = on
-            Log.i(TAG, "pane $id: ${if (on) "phone" else "car"} density")
+            val phone = c.getMethod("getBaseDisplayDensity", int).invoke(wm, 0) as Int
+            val (w, h) = CarSize.logical(width, height, phone, s)
+            c.getMethod("setForcedDisplaySize", int, int, int).invoke(wm, displayId, w, h)
+            c.getMethod("setForcedDisplayDensityForUser", int, int, int).invoke(wm, displayId, phone, USER_CURRENT)
+            logicalWidth = w
+            logicalHeight = h
+            size = s
+            Log.i(TAG, "pane $id: $s, ${w}x$h@$phone on a ${width}x$height stream")
         } catch (e: Exception) {
             val cause = Shell.cause(e)
-            if (cause is NoSuchMethodException) layoutFailed = true
-            Log.w(TAG, "pane $id: density change failed: $cause")
+            if (cause is NoSuchMethodException) sizeUnavailable = true
+            Log.w(TAG, "pane $id: size change failed: $cause")
         }
     }
 
+    /** A touch on the stream, on the display. */
+    fun touch(action: String, pointer: Int, x: Float, y: Float, carMs: Double) = touch.handle(
+        action, pointer,
+        if (logicalWidth > 0) CarSize.toLogical(x, width, logicalWidth) else x,
+        if (logicalHeight > 0) CarSize.toLogical(y, height, logicalHeight) else y,
+        carMs,
+    )
+
     fun release() {
-        setPhoneLayout(false) // not left behind in the system's per-display settings
         awake?.release()
         running = false
         thread?.join() // drain loop wakes at least every 100 ms

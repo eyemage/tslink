@@ -1,5 +1,5 @@
 // Wire protocol v2 (docs/PROTOCOL.md): types and the video stream header.
-import type { AppLayouts } from './applayout';
+import type { AppSizes } from './appsize';
 
 import type { Codec } from './h26x';
 
@@ -101,8 +101,8 @@ export type PageMsg =
   /** Close one app on the pane, or all of them (removes their tasks; no force-stop). */
   | { t: 'close'; pane: number; pkg: string }
   | { t: 'close-all'; pane: number }
-  /** Per-app layout overrides (hold menu); an app not listed is Auto. */
-  | { t: 'app-layouts'; apps: AppLayouts };
+  /** Per-app size overrides (hold menu); an app not listed is Normal. */
+  | { t: 'app-sizes'; apps: AppSizes };
 
 // ---- main thread <-> decode worker ----
 

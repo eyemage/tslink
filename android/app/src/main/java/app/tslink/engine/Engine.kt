@@ -10,12 +10,8 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import java.io.IOException
-import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,10 +38,8 @@ class Engine(
         private const val APPS_TTL_MS = 30_000L
         private const val PANE_GRACE_MS = 30_000L
         private const val GUARD_MS = 1_000L
-        /** A launched app decides the layout for this long, until it is visible. */
+        /** A launched app decides the size for this long, until it is visible. */
         private const val LAUNCH_GRACE_MS = 5_000L
-        /** Most of the engine thread's time an APK read may take; later ticks pick up the result. */
-        private const val DETECT_WAIT_MS = 150L
         private const val MAX_ICON_REQUEST = 500
         private const val MAX_PKG_CHARS = 255
         private const val ICONS_PER_MESSAGE = 16
@@ -69,13 +63,8 @@ class Engine(
     private var codec = "h264"
     private var level = 800
     private var apps: Apps.Listing? = null
-    /** Per-app layout overrides (Phone or Tablet) from the car page. */
-    private var layoutModes = emptyMap<String, LayoutMode>()
-    private val reactNative = ReactNativeCache(AppLayout::installed)
-    /** Reads APKs off the engine thread (a huge one mustn't stall touch and video). */
-    private val detector = Executors.newSingleThreadExecutor { r -> Thread(r, "app-detect").apply { isDaemon = true } }
-    /** Per app: its read, running or done (dropped at each launch: it may have been updated). */
-    private val scans = HashMap<String, Future<Boolean>>()
+    /** Per-app size overrides from the car page. */
+    private var appSizes = emptyMap<String, AppSize>()
     /** Per display: the app just launched and when; it counts until it has had time to show. */
     private val launching = HashMap<Int, Pair<String, Long>>()
     /** What plays on the phone now (sanitized `media`), sent again to a car that connects. */
@@ -146,7 +135,7 @@ class Engine(
                         error("That screen isn't available in the car")
                     }
                     // Apps also come to the front by themselves (back, links, closing another).
-                    refitLayout(pane)
+                    refitSize(pane)
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "guard: $e") // never take the engine down
@@ -155,36 +144,23 @@ class Engine(
         }
     }
 
-    /** [pkg] is about to open: the display's density for it, before it reads its size. */
-    private fun fitLayout(pane: Pane, pkg: String) {
+    /** [pkg] is about to open: the display's size for it, before it reads its size. */
+    private fun fitSize(pane: Pane, pkg: String) {
         launching[pane.displayId] = pkg to SystemClock.uptimeMillis()
-        scans.remove(pkg)
-        applyLayout(pane, listOf(pkg))
+        applySize(pane, listOf(pkg))
     }
 
-    private fun refitLayout(pane: Pane) {
+    private fun refitSize(pane: Pane) {
         val (pkg, at) = launching[pane.displayId] ?: (null to 0L)
-        applyLayout(pane, AppLayout.frontPackages(Apps.visiblePackages(pane.displayId), pkg, SystemClock.uptimeMillis() - at, LAUNCH_GRACE_MS))
+        applySize(pane, CarSize.frontPackages(Apps.visiblePackages(pane.displayId), pkg, SystemClock.uptimeMillis() - at, LAUNCH_GRACE_MS))
     }
 
     /** Never in the way of a launch or the guard: on any trouble the display stays as it is. */
-    private fun applyLayout(pane: Pane, front: List<String>) {
+    private fun applySize(pane: Pane, front: List<String>) {
         try {
-            AppLayout.anyWantsPhone(front, ::wantsPhone)?.let(pane::setPhoneLayout)
+            CarSize.sizeFor(front, appSizes)?.let(pane::setSize)
         } catch (e: Exception) {
-            Log.w(TAG, "layout: $e")
-        }
-    }
-
-    /** Null while its APK is still being read (the guard asks again). */
-    private fun wantsPhone(pkg: String): Boolean? {
-        val mode = layoutModes[pkg] ?: LayoutMode.AUTO
-        if (mode != LayoutMode.AUTO) return AppLayout.wantsPhone(mode, reactNative = false)
-        val scan = scans.getOrPut(pkg) { detector.submit(Callable { reactNative.isReactNative(pkg) }) }
-        return try {
-            scan.get(DETECT_WAIT_MS, TimeUnit.MILLISECONDS)
-        } catch (_: TimeoutException) {
-            null
+            Log.w(TAG, "size: $e")
         }
     }
 
@@ -198,7 +174,7 @@ class Engine(
     fun openNotification(intent: PendingIntent?, pkg: String, displayId: Int) = post {
         val pane = panes[0]?.takeIf { it.displayId == displayId } ?: return@post
         Apps.mainActivity(listing(), pkg)?.let { cls ->
-            fitLayout(pane, pkg)
+            fitSize(pane, pkg)
             if (Apps.launch(pkg, cls, pane.displayId)) lastLaunch[0] = pkg to cls
         }
         if (intent == null) return@post
@@ -385,7 +361,7 @@ class Engine(
                 val cls = m.getString("cls")
                 // Only apps from the launcher list: the engine has shell rights.
                 if ((pkg to cls) !in listing().components) return error("unknown app")
-                fitLayout(pane, pkg) // before it starts: it reads its size at startup
+                fitSize(pane, pkg) // before it starts: it reads its size at startup
                 if (Apps.launch(pkg, cls, pane.displayId)) {
                     lastLaunch[id] = pkg to cls
                     send(JSONObject().put("t", "launched").put("pane", id).put("pkg", pkg))
@@ -393,7 +369,7 @@ class Engine(
                     error("could not launch app")
                 }
             }
-            "touch" -> panes[m.getInt("pane")]?.touch?.handle(
+            "touch" -> panes[m.getInt("pane")]?.touch(
                 m.getString("a"), m.getInt("id"), m.getDouble("x").toFloat(), m.getDouble("y").toFloat(), m.optDouble("ts"),
             )
             "close", "close-all" -> {
@@ -409,10 +385,10 @@ class Engine(
                 if (m.getString("k") == "back") Input.key(pane.displayId, KeyEvent.KEYCODE_BACK)
             }
             "keyframe" -> panes[m.optInt("pane", 0)]?.requestKeyframe()
-            "app-layouts" -> {
+            "app-sizes" -> {
                 val given = m.optJSONObject("apps") ?: return
-                layoutModes = AppLayout.parseModes(given.keys().asSequence().map { it to given.optString(it) }.asIterable())
-                panes.values.forEach(::refitLayout)
+                appSizes = CarSize.parseSizes(given.keys().asSequence().map { it to given.optString(it) }.asIterable())
+                panes.values.forEach(::refitSize)
             }
             "media-cmd" -> {
                 val a = m.optString("a")
@@ -478,11 +454,12 @@ class Engine(
             }
             panes[id] = pane
             hasPanes = true
+            pane.setSize(AppSize.NORMAL) // before any app opens on it
             if (pane.sharesPhonePower) phonePower.start()
             handler.removeCallbacks(guard)
             handler.postDelayed(guard, GUARD_MS)
             lastLaunch[id]?.let { (pkg, cls) ->
-                fitLayout(pane, pkg)
+                fitSize(pane, pkg)
                 Apps.launch(pkg, cls, pane.displayId)
             }
         }
@@ -514,7 +491,6 @@ class Engine(
             val h = core.getAndSet(0)
             if (h != 0L) NativeCore.nativeStop(h)
             status = "stopped"
-            detector.shutdownNow()
             thread.quitSafely()
             done.countDown()
         }

@@ -1,25 +1,28 @@
-# Phone layout for React Native apps (design)
+# Car display size at the phone's density (design)
 
 ## Why
 
 React Native apps (ABRP, ECOFACTOR, Toka) size themselves with the phone's
-density (360) while drawing on the car display's (230): content fills 64% of
-the area or text is cut off. At the phone's density they render correctly.
+density (360) whatever display they are on. On a car display at its own density
+(230) they fill part of the area or cut off text.
 
 ## Design
 
-- When an app is launched or comes to the front on the car display, the engine
-  decides its layout: Auto (React Native found in its APK: `libreactnative.so`,
-  `libreactnativejni.so` or `assets/index.android.bundle`), Phone, or Tablet.
-- Phone layout: forced density of the car display = the phone's, and orientation
-  requests ignored (at phone density Android would rotate portrait-locked apps
-  sideways). Those apps show as a portrait column. The display is not recreated.
-- Detection is cached per package and version. The forced density is cleared
-  before the display is released.
-- Override: hold menu "Layout: Auto / Phone / Tablet" (Tablet is the car display's own density), stored per app on the car
-  page and sent as `app-layouts` before the first layout of each session.
+- The car display always has the phone's density, and a logical size with
+  600 dp on its short side (for example 1578x1350 for a 1072x918 stream).
+  Android scales it down to the stream; touches are scaled up to match.
+- 600 dp is where Android treats the display as a tablet: portrait-locked apps
+  fill it instead of showing bars or turning sideways, and permission dialogs fit.
+- Hold menu per app: Size: Normal (600 dp) or Compact (640 dp), stored on the car
+  page and sent as `app-sizes` before the first layout of each session.
 
-## Rejected
+## Tested options (Pixel 9 Pro XL, 1072x918 pane)
 
-- Phone density for every app: cramped. Forcing portrait apps full width through
-  Android's per-app aspect setting: it would change them on the phone too.
+| Option | Result |
+|---|---|
+| Phone density per app at 1072x918 | correct, but bars on portrait-locked apps and permission dialogs cut off |
+| 1340x1148 at 360 (510 dp) | portrait-locked apps sideways |
+| 1578x1350 at 360 (600 dp) | correct and full width: chosen |
+| 1678x1437 at 360 (640 dp) | same, smaller text: Compact |
+| Encoding at the larger size | no gain (the car shows about 1036 px), 2.4x the work |
+| Android's per-app full-screen aspect ratio | changes the app on the phone too |
