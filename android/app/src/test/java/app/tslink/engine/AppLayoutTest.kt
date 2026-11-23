@@ -52,4 +52,33 @@ class AppLayoutTest {
     @Test fun anUnreadableAppIsNotReactNative() {
         assertFalse(ReactNativeCache { _ -> null }.isReactNative("a.b"))
     }
+
+    @Test fun aStartingAppCountsOverWhatIsStillVisible() {
+        assertEquals(listOf("b"), AppLayout.frontPackages(listOf("a"), "b", 1000, 5000))
+        assertEquals(listOf("a"), AppLayout.frontPackages(listOf("a"), "b", 5000, 5000))
+        assertEquals(listOf("b"), AppLayout.frontPackages(emptyList(), "b", 1000, 5000))
+        assertEquals(listOf("a", "c"), AppLayout.frontPackages(listOf("a", "c"), null, 0, 5000))
+        assertEquals(emptyList<String>(), AppLayout.frontPackages(emptyList(), null, 0, 5000))
+    }
+
+    @Test fun aDialogOverAPhoneLayoutAppKeepsIt() {
+        val rn = setOf("rn.app")
+        assertEquals(true, AppLayout.anyWantsPhone(listOf("dialog.app", "rn.app")) { it in rn })
+        assertEquals(false, AppLayout.anyWantsPhone(listOf("dialog.app")) { it in rn })
+        assertEquals("nothing in front: leave it", null, AppLayout.anyWantsPhone(emptyList()) { it in rn })
+        assertEquals("still being read: leave it", null, AppLayout.anyWantsPhone(listOf("slow.app")) { null })
+        assertEquals("one known is enough", true, AppLayout.anyWantsPhone(listOf("slow.app", "rn.app")) { if (it == "rn.app") true else null })
+    }
+
+    @Test fun aBrokenApkCountsAsNotReactNativeOnce() {
+        var reads = 0
+        val rn = ReactNativeCache { _ -> 1L to { reads++; throw IllegalArgumentException("bad zip name") } }
+        assertFalse(rn.isReactNative("a.b"))
+        assertFalse(rn.isReactNative("a.b"))
+        assertEquals(1, reads)
+    }
+
+    @Test fun aFailedLookupCountsAsNot() {
+        assertFalse(ReactNativeCache { _ -> throw SecurityException("no") }.isReactNative("a.b"))
+    }
 }

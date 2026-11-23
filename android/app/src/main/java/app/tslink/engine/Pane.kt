@@ -275,7 +275,7 @@ class Pane(
 
     /** The display currently has the phone's density ([AppLayout]). */
     private var phoneLayout = false
-    /** Hidden window manager calls refused: stop trying for this display. */
+    /** This Android has no such window manager calls: stop trying. */
     private var layoutFailed = false
 
     /**
@@ -301,8 +301,9 @@ class Pane(
             phoneLayout = on
             Log.i(TAG, "pane $id: ${if (on) "phone" else "car"} density")
         } catch (e: Exception) {
-            layoutFailed = true
-            Log.w(TAG, "pane $id: density change failed: ${Shell.cause(e)}")
+            val cause = Shell.cause(e)
+            if (cause is NoSuchMethodException) layoutFailed = true
+            Log.w(TAG, "pane $id: density change failed: $cause")
         }
     }
 

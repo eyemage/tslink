@@ -61,6 +61,7 @@ object CarSessionNotice {
         override fun onReceive(context: Context, intent: Intent) {
             val app = context.applicationContext
             Prefs.setEngineWanted(app, false)
+            Prefs.setUserStopped(app, true)
             update(app, false)
             val pending = goAsync()
             // Same queue as Bluetooth auto start/stop, so they can't interleave.

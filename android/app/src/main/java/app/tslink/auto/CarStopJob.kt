@@ -19,36 +19,55 @@ class CarStopJob : JobService() {
     companion object {
         private const val TAG = "tslink-auto"
         private const val JOB_ID = 4433
+        /** Still streaming, or the stop failed: look again (growing a little each time). */
+        private const val RETRY_MS = 30_000L
 
         fun schedule(ctx: Context, delayMs: Long) {
             val job = JobInfo.Builder(JOB_ID, ComponentName(ctx, CarStopJob::class.java))
                 .setMinimumLatency(delayMs)
                 .setOverrideDeadline(delayMs + 30_000)
+                .setBackoffCriteria(RETRY_MS, JobInfo.BACKOFF_POLICY_LINEAR)
                 .setExtras(PersistableBundle().apply { putLong("disconnected_at", System.currentTimeMillis()) })
                 .build()
             ctx.getSystemService(JobScheduler::class.java).schedule(job)
         }
 
         /** Stop only if nothing reconnected after the disconnect; pure for tests. */
-        fun shouldStop(lastConnect: Long, disconnectedAt: Long) = lastConnect < disconnectedAt
+        fun shouldStop(lastConnect: Long, disconnectedAt: Long) = disconnectedAt > 0 && lastConnect < disconnectedAt
     }
 
     override fun onStartJob(params: JobParameters): Boolean {
         val app = applicationContext
         val at = params.extras.getLong("disconnected_at")
-        if (!shouldStop(Prefs.lastCarConnect(app), at)) return false
+        fun carGone() = shouldStop(Prefs.lastCarConnect(app), at)
+        if (!carGone()) return false
         carEvents.execute {
+            var again = false
             try {
-                withEngine { e ->
+                // Queued behind a reconnect? Then the car is back.
+                if (carGone()) withEngine { e ->
+                    // Bluetooth dropped but the car is still streaming over Wi-Fi: not gone yet.
+                    if (e.status().startsWith("car connected")) {
+                        again = true
+                        return@withEngine
+                    }
                     e.stop()
-                    Log.i(TAG, "car gone: engine stopped, hotspot ${e.hotspotOff()}")
+                    Prefs.setEngineWanted(app, false)
+                    CarSessionNotice.update(app, false)
+                    if (Prefs.carHotspotOurs(app)) {
+                        val off = e.hotspotOff()
+                        Log.i(TAG, "car gone: engine stopped, hotspot $off")
+                        if (off == "off") Prefs.setCarHotspotOurs(app, false) else again = true
+                    } else {
+                        Log.i(TAG, "car gone: engine stopped")
+                    }
                 }
-                Prefs.setEngineWanted(app, false)
-                CarSessionNotice.update(app, false)
             } catch (t: Throwable) {
                 Log.w(TAG, "auto stop failed: $t")
+                Prefs.setEngineWanted(app, false) // Shizuku coming back mustn't restart it without a car
+                again = true
             } finally {
-                jobFinished(params, false)
+                jobFinished(params, again)
             }
         }
         return true

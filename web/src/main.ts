@@ -15,7 +15,7 @@ import { parseMedia, subtitle, type NowPlaying } from './media';
 import { drawQr, newSecret, pairedCode, pairingView, qrModules, qrStatusText, qrText } from './pairing';
 import { PairSession } from './pairsession';
 import { errorText, helpFor } from './help';
-import { LAYOUTS_KEY, layoutLabel, nextLayout, parseLayouts, withLayout, type AppLayouts, type LayoutMode } from './applayout';
+import { LAYOUTS_KEY, layoutLabel, layoutSaved, nextLayout, parseLayouts, withLayout, type AppLayouts, type LayoutMode } from './applayout';
 import { attachLongPress } from './longpress';
 import { addPin, isPinned, MAX_PINS, parsePins, PINS_KEY, removePin, unpinnedRecents } from './pins';
 import { filterApps } from './search';
@@ -910,7 +910,9 @@ $('sheet-pin').addEventListener('click', sheetAction((a) => {
 }));
 $('sheet-close').addEventListener('click', sheetAction((a) => closeApp(a.pkg)));
 $('sheet-layout').addEventListener('click', sheetAction((a) => {
-  appLayouts = withLayout(appLayouts, a.pkg, nextLayout(layoutOf(a.pkg)));
+  const mode = nextLayout(layoutOf(a.pkg));
+  appLayouts = withLayout(appLayouts, a.pkg, mode);
+  if (!layoutSaved(appLayouts, a.pkg, mode)) { toast('Too many apps with their own layout: set one back to Auto'); return; }
   try { localStorage.setItem(LAYOUTS_KEY, JSON.stringify(appLayouts)); } catch { /* this session only */ }
   conn.send({ t: 'app-layouts', apps: appLayouts });
   toast(`${a.label || a.pkg}: ${layoutLabel(layoutOf(a.pkg))}`);

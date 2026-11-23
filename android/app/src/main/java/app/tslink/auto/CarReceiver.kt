@@ -30,11 +30,18 @@ class CarReceiver : BroadcastReceiver() {
         private const val TAG = "tslink-auto"
         /** Bluetooth drops briefly (call handoff, car screen reboot): wait before stopping. */
         const val STOP_DELAY_MS = 20_000L
+        /** Back within this after a disconnect: the same drive, so a manual Stop still holds. */
+        const val DROPOUT_MS = 120_000L
+
+        fun startsOnConnect(userStopped: Boolean, lastDisconnect: Long, now: Long) =
+            !userStopped || now - lastDisconnect >= DROPOUT_MS
     }
 
     enum class Action { START, STOP, NONE }
 
     override fun onReceive(context: Context, intent: Intent) {
+        // Exported: nothing is parsed from anything but the two (protected) Bluetooth broadcasts.
+        if (intent.action != BluetoothDevice.ACTION_ACL_CONNECTED && intent.action != BluetoothDevice.ACTION_ACL_DISCONNECTED) return
         val device = if (Build.VERSION.SDK_INT >= 33) {
             intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
         } else {
@@ -45,11 +52,18 @@ class CarReceiver : BroadcastReceiver() {
         Log.i(TAG, "car ${if (action == Action.START) "connected" else "disconnected"}")
         val app = context.applicationContext
         if (action == Action.STOP) {
+            Prefs.setLastCarDisconnect(app, System.currentTimeMillis())
             // Not for a short dropout (CarStopJob checks again).
             CarStopJob.schedule(app, STOP_DELAY_MS)
             return
         }
-        Prefs.setLastCarConnect(app, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        Prefs.setLastCarConnect(app, now)
+        if (!startsOnConnect(Prefs.userStopped(app), Prefs.lastCarDisconnect(app), now)) {
+            Log.i(TAG, "stopped by the user this drive: staying off")
+            return
+        }
+        Prefs.setUserStopped(app, false)
         val pending = goAsync()
         carEvents.execute {
             try {
@@ -57,7 +71,9 @@ class CarReceiver : BroadcastReceiver() {
                     Prefs.setEngineWanted(app, true)
                     if (e.status() == "stopped") Log.i(TAG, "engine: ${e.startFor(app)}")
                     // Already in car mode (a dropout) stays up; a normal hotspot is switched.
-                    Log.i(TAG, "hotspot: ${e.carHotspot(true)}")
+                    val hotspot = e.carHotspot(true)
+                    Log.i(TAG, "hotspot: $hotspot")
+                    if (hotspot == "ok") Prefs.setCarHotspotOurs(app, true)
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "auto start failed: $t")

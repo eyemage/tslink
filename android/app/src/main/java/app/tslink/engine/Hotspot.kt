@@ -18,6 +18,8 @@ import java.util.function.Supplier
 object Hotspot {
     const val PHONE = "9.9.0.1"
     private const val TETHERING_WIFI = 0
+    private const val OFF_POLLS = 15
+    private const val OFF_POLL_MS = 200L
 
     private fun manager(): Any {
         val sm = Class.forName("android.os.ServiceManager")
@@ -62,12 +64,19 @@ object Hotspot {
 
     /** The hotspot is up on the fixed car address. */
     fun carModeOn(): Boolean = hasCarAddress(
-        java.net.NetworkInterface.getNetworkInterfaces().toList().flatMap { i -> i.inetAddresses.toList().mapNotNull { it.hostAddress } },
+        java.net.NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && isHotspotInterface(it.name) }
+            .flatMap { i -> i.inetAddresses.toList().mapNotNull { it.hostAddress } },
     )
 
     /** Hotspot off (car gone). */
     fun off(): String {
         stop(manager())
+        // Gone before returning: a car reconnecting right after must see it off and start it again.
+        repeat(OFF_POLLS) {
+            if (!carModeOn()) return "off"
+            Thread.sleep(OFF_POLL_MS)
+        }
         return "off"
     }
 
@@ -78,3 +87,9 @@ object Hotspot {
 
 /** One of the phone's [addresses] is the car hotspot's. */
 internal fun hasCarAddress(addresses: List<String>) = Hotspot.PHONE in addresses
+
+/** A Wi-Fi hotspot interface by name (not a VPN that happens to use the address). */
+internal fun isHotspotInterface(name: String) = name.startsWith("ap") || name.startsWith("wlan") || name.startsWith("softap")
+
+/** Already up in car mode: restarting would only drop the car's Wi-Fi. */
+internal fun hotspotNeedsStart(on: Boolean, carUp: Boolean) = !(on && carUp)

@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.media.MediaCodec
 import android.os.Build
 import android.os.Handler
+import android.os.SystemClock
 import android.os.HandlerThread
 import android.util.Log
 import android.view.KeyEvent
@@ -37,6 +38,10 @@ class Engine(
         private const val APPS_TTL_MS = 30_000L
         private const val PANE_GRACE_MS = 30_000L
         private const val GUARD_MS = 1_000L
+        /** A launched app decides the layout for this long, until it is visible. */
+        private const val LAUNCH_GRACE_MS = 5_000L
+        /** Most of the engine thread's time an APK read may take; later ticks pick up the result. */
+        private const val DETECT_WAIT_MS = 150L
         private const val MAX_ICON_REQUEST = 500
         private const val MAX_PKG_CHARS = 255
         private const val ICONS_PER_MESSAGE = 16
@@ -63,6 +68,11 @@ class Engine(
     /** Per-app layout overrides (Phone or Tablet) from the car page. */
     private var layoutModes = emptyMap<String, LayoutMode>()
     private val reactNative = ReactNativeCache(AppLayout::installed)
+    /** Reads APKs off the engine thread (a huge one mustn't stall touch and video). */
+    private val detector = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "app-detect").apply { isDaemon = true } }
+    private val scans = HashMap<String, java.util.concurrent.Future<Boolean>>()
+    /** Per display: the app just launched and when; it counts until it has had time to show. */
+    private val launching = HashMap<Int, Pair<String, Long>>()
     /** What plays on the phone now (sanitized `media`), sent again to a car that connects. */
     private var media: JSONObject? = null
     /** Notifications still on the phone, re-sent to a car that (re)connects. */
@@ -131,7 +141,7 @@ class Engine(
                         error("That screen isn't available in the car")
                     }
                     // Apps also come to the front by themselves (back, links, closing another).
-                    Apps.topPackage(pane.displayId)?.let { fitLayout(pane, it) }
+                    refitLayout(pane)
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "guard: $e") // never take the engine down
@@ -140,9 +150,37 @@ class Engine(
         }
     }
 
-    /** The display's density for [pkg]: the phone's for apps that need it. */
-    private fun fitLayout(pane: Pane, pkg: String) =
-        pane.setPhoneLayout(AppLayout.wantsPhone(layoutModes[pkg] ?: LayoutMode.AUTO, reactNative.isReactNative(pkg)))
+    /** [pkg] is about to open: the display's density for it, before it reads its size. */
+    private fun fitLayout(pane: Pane, pkg: String) {
+        launching[pane.displayId] = pkg to SystemClock.uptimeMillis()
+        applyLayout(pane, listOf(pkg))
+    }
+
+    private fun refitLayout(pane: Pane) {
+        val (pkg, at) = launching[pane.displayId] ?: (null to 0L)
+        applyLayout(pane, AppLayout.frontPackages(Apps.visiblePackages(pane.displayId), pkg, SystemClock.uptimeMillis() - at, LAUNCH_GRACE_MS))
+    }
+
+    /** Never in the way of a launch or the guard: on any trouble the display stays as it is. */
+    private fun applyLayout(pane: Pane, front: List<String>) {
+        try {
+            AppLayout.anyWantsPhone(front, ::wantsPhone)?.let(pane::setPhoneLayout)
+        } catch (e: Exception) {
+            Log.w(TAG, "layout: $e")
+        }
+    }
+
+    /** Null while its APK is still being read (the guard asks again). */
+    private fun wantsPhone(pkg: String): Boolean? {
+        val mode = layoutModes[pkg] ?: LayoutMode.AUTO
+        if (mode != LayoutMode.AUTO) return AppLayout.wantsPhone(mode, reactNative = false)
+        val scan = scans[pkg]?.takeUnless { it.isDone } ?: detector.submit(java.util.concurrent.Callable { reactNative.isReactNative(pkg) }).also { scans[pkg] = it }
+        return try {
+            scan.get(DETECT_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (_: java.util.concurrent.TimeoutException) {
+            null
+        }
+    }
 
     /**
      * Open a notification on the car. Android 14+ silently drops background
@@ -368,7 +406,7 @@ class Engine(
             "app-layouts" -> {
                 val given = m.optJSONObject("apps") ?: return
                 layoutModes = AppLayout.parseModes(given.keys().asSequence().map { it to given.optString(it) }.asIterable())
-                for (pane in panes.values) Apps.topPackage(pane.displayId)?.let { fitLayout(pane, it) }
+                panes.values.forEach(::refitLayout)
             }
             "media-cmd" -> {
                 val a = m.optString("a")
@@ -470,6 +508,7 @@ class Engine(
             val h = core.getAndSet(0)
             if (h != 0L) NativeCore.nativeStop(h)
             status = "stopped"
+            detector.shutdownNow()
             thread.quitSafely()
             done.countDown()
         }

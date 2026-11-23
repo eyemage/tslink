@@ -15,6 +15,8 @@ object AppLayout {
     private val VALID_PKG = Regex("^[A-Za-z0-9_.]{1,128}$")
     private val NATIVE_LIB = Regex("^lib/[^/]+/libreactnative(jni)?\\.so$")
     private const val JS_BUNDLE = "assets/index.android.bundle"
+    /** Per APK: more than any real app has. */
+    private const val MAX_ENTRIES = 200_000
 
     /** From the file names in an app's APKs. */
     fun isReactNative(entries: Iterable<String>) = entries.any { it == JS_BUNDLE || NATIVE_LIB.matches(it) }
@@ -23,6 +25,27 @@ object AppLayout {
         LayoutMode.PHONE -> true
         LayoutMode.TABLET -> false
         LayoutMode.AUTO -> reactNative
+    }
+
+    /**
+     * The apps that decide the density: one just launched (it isn't visible
+     * yet while it starts), else whatever is visible on the display.
+     */
+    fun frontPackages(visible: List<String>, launching: String?, launchAgeMs: Long, graceMs: Long): List<String> =
+        if (launching != null && launchAgeMs < graceMs) listOf(launching) else visible
+
+    /**
+     * Phone layout if any front app wants it (a dialog from another app over it
+     * mustn't reconfigure it), null to leave the display as it is: nothing in
+     * front, or an app still being read.
+     */
+    fun anyWantsPhone(front: List<String>, wants: (String) -> Boolean?): Boolean? {
+        val answers = front.map(wants)
+        return when {
+            answers.any { it == true } -> true
+            front.isEmpty() || answers.any { it == null } -> null
+            else -> false
+        }
     }
 
     /** The page's per-app overrides: valid ones only, capped. */
@@ -46,7 +69,7 @@ object AppLayout {
         val app = info.applicationInfo
         val paths = listOfNotNull(app?.sourceDir) + app?.splitSourceDirs.orEmpty()
         info.lastUpdateTime to {
-            paths.flatMap { path -> ZipFile(path).use { zip -> zip.entries().asSequence().map { it.name }.toList() } }
+            paths.flatMap { path -> ZipFile(path).use { zip -> zip.entries().asSequence().take(MAX_ENTRIES).map { it.name }.toList() } }
         }
     } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
         null
@@ -58,11 +81,16 @@ class ReactNativeCache(private val read: (String) -> Pair<Long, () -> List<Strin
     private val known = HashMap<String, Pair<Long, Boolean>>()
 
     fun isReactNative(pkg: String): Boolean {
-        val (version, entries) = read(pkg) ?: return false
+        val (version, entries) = try {
+            read(pkg)
+        } catch (_: Exception) {
+            null
+        } ?: return false
         known[pkg]?.takeIf { it.first == version }?.let { return it.second }
+        // Any failure on a broken APK (also out of memory): not React Native, and not read again.
         val found = try {
             AppLayout.isReactNative(entries())
-        } catch (_: java.io.IOException) {
+        } catch (_: Throwable) {
             false
         }
         known[pkg] = version to found

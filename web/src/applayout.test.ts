@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layoutLabel, MAX_LAYOUTS, nextLayout, parseLayouts, withLayout } from './applayout';
+import { layoutLabel, layoutSaved, MAX_LAYOUTS, nextLayout, parseLayouts, withLayout } from './applayout';
 
 describe('app layouts', () => {
   it('keeps only valid overrides from storage', () => {
@@ -24,6 +24,9 @@ describe('app layouts', () => {
     let m = {};
     for (let i = 0; i < MAX_LAYOUTS + 5; i++) m = withLayout(m, `a.b${i}`, 'phone');
     expect(Object.keys(m).length).toBe(MAX_LAYOUTS);
+    expect(layoutSaved(m, `a.b${MAX_LAYOUTS}`, 'phone')).toBe(false);
+    expect(layoutSaved(m, 'a.b0', 'phone')).toBe(true);
+    expect(layoutSaved(m, 'a.new', 'auto')).toBe(true);
   });
 
   it('labels the menu', () => {

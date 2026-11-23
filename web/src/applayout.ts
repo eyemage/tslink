@@ -30,3 +30,6 @@ export function withLayout(all: AppLayouts, pkg: string, mode: LayoutMode): AppL
 }
 
 export const layoutLabel = (m: LayoutMode) => `Layout: ${m === 'auto' ? 'Auto' : m === 'phone' ? 'Phone' : 'Tablet'}`;
+
+/** The override took (the list wasn't full): `after` is the result of withLayout. */
+export const layoutSaved = (after: AppLayouts, pkg: string, mode: LayoutMode) => mode === 'auto' || after[pkg] === mode;

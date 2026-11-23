@@ -422,6 +422,7 @@ class MainActivity : Activity() {
         }
         setStatus("starting...")
         Prefs.setEngineWanted(this, true)
+        Prefs.setUserStopped(this, false)
         askNotificationPermission()
         val e = engine
         if (e != null) call { it.startAndStatus() } else bindIfAllowed()
@@ -436,6 +437,7 @@ class MainActivity : Activity() {
 
     private fun stopEngine() {
         Prefs.setEngineWanted(this, false)
+        Prefs.setUserStopped(this, true)
         CarSessionNotice.update(this, false)
         call { it.stop(); "stopped" }
         if (Shizuku.pingBinder()) Shizuku.unbindUserService(EngineArgs.args, connection, true)
@@ -534,6 +536,7 @@ class MainActivity : Activity() {
         call(onResult = { r ->
             if (r == "ok") {
                 carHotspotOn = true
+                Prefs.setCarHotspotOurs(this, true)
                 render()
                 showMessage("Car hotspot is on. Join it from the car, then open tslink.app.", Tone.OK)
             } else {
