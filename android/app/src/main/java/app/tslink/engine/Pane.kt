@@ -280,8 +280,9 @@ class Pane(
 
     /**
      * Give the car display the phone's density, or back to its own. Orientation
-     * requests are ignored meanwhile: below tablet width Android would turn
-     * portrait-locked apps sideways on this landscape display. Apps redraw;
+     * requests are ignored from then on: below tablet width Android would turn
+     * portrait-locked apps sideways on this landscape display, and setting it
+     * back to false would do the same at the car's density too. Apps redraw;
      * the display and the encoder stay.
      */
     fun setPhoneLayout(on: Boolean) {
@@ -290,14 +291,12 @@ class Pane(
             val wm = Shell.service("window", "android.view.IWindowManager")!!
             val c = wm.javaClass
             val int = Int::class.javaPrimitiveType
-            val ignore = c.getMethod("setIgnoreOrientationRequest", int, Boolean::class.javaPrimitiveType)
             if (on) {
                 val phone = c.getMethod("getBaseDisplayDensity", int).invoke(wm, 0) as Int
-                ignore.invoke(wm, displayId, true)
+                c.getMethod("setIgnoreOrientationRequest", int, Boolean::class.javaPrimitiveType).invoke(wm, displayId, true)
                 c.getMethod("setForcedDisplayDensityForUser", int, int, int).invoke(wm, displayId, phone, USER_CURRENT)
             } else {
                 c.getMethod("clearForcedDisplayDensityForUser", int, int).invoke(wm, displayId, USER_CURRENT)
-                ignore.invoke(wm, displayId, false)
             }
             phoneLayout = on
             Log.i(TAG, "pane $id: ${if (on) "phone" else "car"} density")
