@@ -12,7 +12,7 @@ import app.tslink.Prefs
 import app.tslink.notify.CarSessionNotice
 
 /**
- * Stops what auto-start started, a while after the car disconnected, unless it
+ * Stops TSLink and the hotspot a while after the car disconnected, unless it
  * reconnected meanwhile. A job because receivers can't wait that long.
  */
 class CarStopJob : JobService() {
@@ -30,20 +30,19 @@ class CarStopJob : JobService() {
         }
 
         /** Stop only if nothing reconnected after the disconnect; pure for tests. */
-        fun shouldStop(autoStarted: Boolean, lastConnect: Long, disconnectedAt: Long) = autoStarted && lastConnect < disconnectedAt
+        fun shouldStop(lastConnect: Long, disconnectedAt: Long) = lastConnect < disconnectedAt
     }
 
     override fun onStartJob(params: JobParameters): Boolean {
         val app = applicationContext
         val at = params.extras.getLong("disconnected_at")
-        if (!shouldStop(Prefs.autoStarted(app), Prefs.lastCarConnect(app), at)) return false
+        if (!shouldStop(Prefs.lastCarConnect(app), at)) return false
         carEvents.execute {
             try {
                 withEngine { e ->
                     e.stop()
                     Log.i(TAG, "car gone: engine stopped, hotspot ${e.hotspotOff()}")
                 }
-                Prefs.setAutoStarted(app, false)
                 Prefs.setEngineWanted(app, false)
                 CarSessionNotice.update(app, false)
             } catch (t: Throwable) {

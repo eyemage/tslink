@@ -43,10 +43,6 @@ object Prefs {
     fun engineWanted(ctx: Context): Boolean = prefs(ctx).getBoolean("engine_wanted", true)
     fun setEngineWanted(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("engine_wanted", on).apply()
 
-    /** Whether the running engine/hotspot were started by the car connecting (so it may stop them). */
-    fun autoStarted(ctx: Context): Boolean = prefs(ctx).getBoolean("auto_started", false)
-    fun setAutoStarted(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("auto_started", on).apply()
-
     /** Message text of notifications in the car: like the lock screen (default), always, or never. */
     enum class CarText { LOCK_SCREEN, ALWAYS, NEVER }
 

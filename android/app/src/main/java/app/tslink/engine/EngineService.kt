@@ -126,7 +126,8 @@ class EngineService : IEngine.Stub() {
     }
 
     override fun carHotspot(on: Boolean): String = if (!fromTSLink()) "denied" else try {
-        Hotspot.start(car = on)
+        // Already on the car address: restarting would only drop the car's Wi-Fi.
+        if (on && Hotspot.carModeOn()) "ok" else Hotspot.start(car = on)
     } catch (t: Throwable) {
         Log.e(TAG, "hotspot failed", t)
         "error: $t"

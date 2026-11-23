@@ -60,6 +60,11 @@ object Hotspot {
         return result
     }
 
+    /** The hotspot is up on the fixed car address. */
+    fun carModeOn(): Boolean = hasCarAddress(
+        java.net.NetworkInterface.getNetworkInterfaces().toList().flatMap { i -> i.inetAddresses.toList().mapNotNull { it.hostAddress } },
+    )
+
     /** Hotspot off (car gone). */
     fun off(): String {
         stop(manager())
@@ -70,3 +75,6 @@ object Hotspot {
         tm.javaClass.getMethod("stopTethering", Int::class.javaPrimitiveType).invoke(tm, TETHERING_WIFI)
     }
 }
+
+/** One of the phone's [addresses] is the car hotspot's. */
+internal fun hasCarAddress(addresses: List<String>) = Hotspot.PHONE in addresses

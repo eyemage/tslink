@@ -38,9 +38,14 @@ class CarReceiverTest {
 }
 
 class CarStopJobTest {
-    @Test fun stopsOnlyAutoStartedAndNotAfterReconnect() {
-        org.junit.Assert.assertTrue(CarStopJob.shouldStop(autoStarted = true, lastConnect = 100, disconnectedAt = 200))
-        org.junit.Assert.assertFalse(CarStopJob.shouldStop(autoStarted = true, lastConnect = 300, disconnectedAt = 200))
-        org.junit.Assert.assertFalse(CarStopJob.shouldStop(autoStarted = false, lastConnect = 100, disconnectedAt = 200))
+    @Test fun stopsHoweverItWasStartedUnlessTheCarCameBack() {
+        org.junit.Assert.assertTrue(CarStopJob.shouldStop(lastConnect = 100, disconnectedAt = 200))
+        org.junit.Assert.assertFalse(CarStopJob.shouldStop(lastConnect = 300, disconnectedAt = 200))
+    }
+
+    @Test fun carHotspotIsRecognizedByItsAddress() {
+        org.junit.Assert.assertTrue(app.tslink.engine.hasCarAddress(listOf("192.168.50.254", "9.9.0.1")))
+        org.junit.Assert.assertFalse(app.tslink.engine.hasCarAddress(listOf("192.168.50.254", "10.12.3.1")))
+        org.junit.Assert.assertFalse(app.tslink.engine.hasCarAddress(emptyList()))
     }
 }

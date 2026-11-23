@@ -21,8 +21,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Car Bluetooth connects: start the engine and the car hotspot. Disconnects:
- * stop both. ACL broadcasts are exempt from the implicit-broadcast ban, so a
+ * Car Bluetooth connects: make sure the engine and the car hotspot are on,
+ * however TSLink was started before. Disconnects: stop both. ACL broadcasts are exempt from the implicit-broadcast ban, so a
  * manifest receiver gets them even when the app isn't running.
  */
 class CarReceiver : BroadcastReceiver() {
@@ -45,8 +45,8 @@ class CarReceiver : BroadcastReceiver() {
         Log.i(TAG, "car ${if (action == Action.START) "connected" else "disconnected"}")
         val app = context.applicationContext
         if (action == Action.STOP) {
-            // Only undo our own start, and not for a short dropout (CarStopJob checks again).
-            if (Prefs.autoStarted(app)) CarStopJob.schedule(app, STOP_DELAY_MS)
+            // Not for a short dropout (CarStopJob checks again).
+            CarStopJob.schedule(app, STOP_DELAY_MS)
             return
         }
         Prefs.setLastCarConnect(app, System.currentTimeMillis())
@@ -54,12 +54,10 @@ class CarReceiver : BroadcastReceiver() {
         carEvents.execute {
             try {
                 withEngine { e ->
-                    // Already running (started by hand, or a dropout): leave it as it is.
-                    if (e.status() != "stopped") return@withEngine
-                    Log.i(TAG, "engine: ${e.startFor(app)}")
-                    Log.i(TAG, "hotspot: ${e.carHotspot(true)}")
-                    Prefs.setAutoStarted(app, true)
                     Prefs.setEngineWanted(app, true)
+                    if (e.status() == "stopped") Log.i(TAG, "engine: ${e.startFor(app)}")
+                    // Already in car mode (a dropout) stays up; a normal hotspot is switched.
+                    Log.i(TAG, "hotspot: ${e.carHotspot(true)}")
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "auto start failed: $t")
