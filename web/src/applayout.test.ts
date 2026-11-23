@@ -3,32 +3,32 @@ import { layoutLabel, MAX_LAYOUTS, nextLayout, parseLayouts, withLayout } from '
 
 describe('app layouts', () => {
   it('keeps only valid overrides from storage', () => {
-    expect(parseLayouts('{"a.b":"on","c.d":"off","e.f":"auto","g.h":1}')).toEqual({ 'a.b': 'on', 'c.d': 'off' });
+    expect(parseLayouts('{"a.b":"phone","c.d":"tablet","e.f":"auto","g.h":1}')).toEqual({ 'a.b': 'phone', 'c.d': 'tablet' });
     expect(parseLayouts('nope')).toEqual({});
     expect(parseLayouts(null)).toEqual({});
     expect(parseLayouts('[1]')).toEqual({});
   });
 
-  it('cycles Auto, On, Off', () => {
-    expect(nextLayout('auto')).toBe('on');
-    expect(nextLayout('on')).toBe('off');
-    expect(nextLayout('off')).toBe('auto');
+  it('cycles Auto, Phone, Tablet', () => {
+    expect(nextLayout('auto')).toBe('phone');
+    expect(nextLayout('phone')).toBe('tablet');
+    expect(nextLayout('tablet')).toBe('auto');
   });
 
   it('stores overrides; Auto removes one', () => {
-    expect(withLayout({}, 'a.b', 'on')).toEqual({ 'a.b': 'on' });
-    expect(withLayout({ 'a.b': 'on' }, 'a.b', 'auto')).toEqual({});
+    expect(withLayout({}, 'a.b', 'phone')).toEqual({ 'a.b': 'phone' });
+    expect(withLayout({ 'a.b': 'phone' }, 'a.b', 'auto')).toEqual({});
   });
 
   it('stays under the cap', () => {
     let m = {};
-    for (let i = 0; i < MAX_LAYOUTS + 5; i++) m = withLayout(m, `a.b${i}`, 'on');
+    for (let i = 0; i < MAX_LAYOUTS + 5; i++) m = withLayout(m, `a.b${i}`, 'phone');
     expect(Object.keys(m).length).toBe(MAX_LAYOUTS);
   });
 
   it('labels the menu', () => {
-    expect(layoutLabel('auto')).toBe('Phone layout: Auto');
-    expect(layoutLabel('on')).toBe('Phone layout: On');
-    expect(layoutLabel('off')).toBe('Phone layout: Off');
+    expect(layoutLabel('auto')).toBe('Layout: Auto');
+    expect(layoutLabel('phone')).toBe('Layout: Phone');
+    expect(layoutLabel('tablet')).toBe('Layout: Tablet');
   });
 });

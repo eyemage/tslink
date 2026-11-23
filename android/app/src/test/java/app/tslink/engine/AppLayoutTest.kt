@@ -21,19 +21,19 @@ class AppLayoutTest {
     @Test fun modeDecides() {
         assertTrue(AppLayout.wantsPhone(LayoutMode.AUTO, reactNative = true))
         assertFalse(AppLayout.wantsPhone(LayoutMode.AUTO, reactNative = false))
-        assertTrue(AppLayout.wantsPhone(LayoutMode.ON, reactNative = false))
-        assertFalse(AppLayout.wantsPhone(LayoutMode.OFF, reactNative = true))
+        assertTrue(AppLayout.wantsPhone(LayoutMode.PHONE, reactNative = false))
+        assertFalse(AppLayout.wantsPhone(LayoutMode.TABLET, reactNative = true))
     }
 
     @Test fun overridesFromThePageAreChecked() {
         val m = AppLayout.parseModes(
-            listOf("com.iternio.abrpapp" to "off", "ua.upg" to "on", "bad name;" to "on", "a.b" to "auto", "c.d" to "nope"),
+            listOf("com.iternio.abrpapp" to "tablet", "ua.upg" to "phone", "bad name;" to "phone", "a.b" to "auto", "c.d" to "on"),
         )
-        assertEquals(mapOf("com.iternio.abrpapp" to LayoutMode.OFF, "ua.upg" to LayoutMode.ON), m)
+        assertEquals(mapOf("com.iternio.abrpapp" to LayoutMode.TABLET, "ua.upg" to LayoutMode.PHONE), m)
     }
 
     @Test fun overridesAreCapped() {
-        val many = (0 until 500).map { "com.app.a$it" to "on" }
+        val many = (0 until 500).map { "com.app.a$it" to "phone" }
         assertEquals(AppLayout.MAX_OVERRIDES, AppLayout.parseModes(many).size)
     }
 

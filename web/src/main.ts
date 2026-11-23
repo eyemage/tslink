@@ -861,7 +861,7 @@ $('search-clear').addEventListener('click', () => { setQuery(''); $('search').bl
 
 // ---------- app actions (long press on a launcher tile or a sidebar app) ----------
 
-/** "Phone layout" overrides per app (hold menu), kept on this car. */
+/** Layout overrides per app (hold menu), kept on this car. */
 let appLayouts: AppLayouts = {};
 try { appLayouts = parseLayouts(localStorage.getItem(LAYOUTS_KEY)); } catch { /* no storage: all Auto */ }
 const layoutOf = (pkg: string): LayoutMode => appLayouts[pkg] ?? 'auto';

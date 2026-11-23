@@ -60,7 +60,7 @@ class Engine(
     private var codec = "h264"
     private var level = 800
     private var apps: Apps.Listing? = null
-    /** Per-app "Phone layout" overrides from the car page. */
+    /** Per-app layout overrides (Phone or Tablet) from the car page. */
     private var layoutModes = emptyMap<String, LayoutMode>()
     private val reactNative = ReactNativeCache(AppLayout::installed)
     /** What plays on the phone now (sanitized `media`), sent again to a car that connects. */

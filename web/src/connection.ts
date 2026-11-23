@@ -25,7 +25,7 @@ export interface ConnectionHooks {
   onLost(buf: ArrayBuffer): void;
   onRtt(ms: number): void;
   /** Per-app layout overrides, sent before the first layout so restored apps open right. */
-  appLayouts?(): Record<string, 'on' | 'off'>;
+  appLayouts?(): Record<string, 'phone' | 'tablet'>;
 }
 
 const PING_MS = 20;

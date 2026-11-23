@@ -2,7 +2,7 @@ package app.tslink.engine
 
 import java.util.zip.ZipFile
 
-enum class LayoutMode { AUTO, ON, OFF }
+enum class LayoutMode { AUTO, PHONE, TABLET }
 
 /**
  * Which density an app needs on the car display. React Native apps size
@@ -20,8 +20,8 @@ object AppLayout {
     fun isReactNative(entries: Iterable<String>) = entries.any { it == JS_BUNDLE || NATIVE_LIB.matches(it) }
 
     fun wantsPhone(mode: LayoutMode, reactNative: Boolean) = when (mode) {
-        LayoutMode.ON -> true
-        LayoutMode.OFF -> false
+        LayoutMode.PHONE -> true
+        LayoutMode.TABLET -> false
         LayoutMode.AUTO -> reactNative
     }
 
@@ -32,8 +32,8 @@ object AppLayout {
             if (out.size == MAX_OVERRIDES) break
             if (!VALID_PKG.matches(pkg)) continue
             out[pkg] = when (mode) {
-                "on" -> LayoutMode.ON
-                "off" -> LayoutMode.OFF
+                "phone" -> LayoutMode.PHONE
+                "tablet" -> LayoutMode.TABLET
                 else -> continue
             }
         }
