@@ -62,7 +62,7 @@ async fn wait_for_code(port: u16, path: &str, secret: &str, wait: Duration, befo
             out.push(b);
         }
     };
-    Ok(tokio::time::timeout(wait, read).await.ok().transpose()?)
+    tokio::time::timeout(wait, read).await.ok().transpose()
 }
 
 fn opened(line: &str, secret: &str) -> Option<String> {
