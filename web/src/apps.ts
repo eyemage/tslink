@@ -3,13 +3,13 @@ import type { AppInfo, AppCategory } from './protocol';
 
 /** Launcher order: what you need while driving first. */
 export const CATEGORIES: readonly { cat: AppCategory; title: string }[] = [
-  { cat: 'nav', title: 'Navigation' },
-  { cat: 'energy', title: 'Charging & fuel' },
-  { cat: 'music', title: 'Music' },
-  { cat: 'video', title: 'Video' },
-  { cat: 'social', title: 'Social' },
-  { cat: 'work', title: 'Work' },
-  { cat: 'other', title: 'Other' },
+  { cat: 'nav', title: '내비게이션' },
+  { cat: 'energy', title: '충전 & 주유' },
+  { cat: 'music', title: '음악' },
+  { cat: 'video', title: '동영상' },
+  { cat: 'social', title: '소셜' },
+  { cat: 'work', title: '업무' },
+  { cat: 'other', title: '기타' },
 ];
 
 const KNOWN = new Set<string>(CATEGORIES.map((c) => c.cat));

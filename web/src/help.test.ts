@@ -32,7 +32,7 @@ describe('helpFor', () => {
     expect(h.kind).toBe('code');
     expect(h.detail).toBe(REJECTED);
     expect(h.retry).toBe(true);
-    expect(h.steps.some((s) => /enter it again/i.test(s))).toBe(true);
+    expect(h.steps.some((s) => /다시 입력/.test(s))).toBe(true);
   });
 
   it('no retry button when retrying cannot help (no WebTransport)', () => {
@@ -43,8 +43,8 @@ describe('helpFor', () => {
 
   it('the unreachable help names the hotspot and the phone Ready status', () => {
     const h = helpFor({ s: 'error', text: 'Timed out (phone unreachable?) · retrying in 1s' }, null)!;
-    expect(h.steps.join(' ')).toMatch(/hotspot/);
-    expect(h.steps.join(' ')).toMatch(/should say Ready/);
+    expect(h.steps.join(' ')).toMatch(/핫스팟/);
+    expect(h.steps.join(' ')).toMatch(/Ready여야 합니다/);
   });
 
   it('connecting: generic help at first, the last error\'s help between retries', () => {

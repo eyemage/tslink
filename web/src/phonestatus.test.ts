@@ -5,13 +5,13 @@ group('phone status', () => {
   it('reads the message', () => {
     const s = parsePhoneStatus({ t: 'phone', bat: 80, chg: true, sig: 3, net: 'LTE' });
     expect(s).toEqual({ battery: 80, charging: true, signal: 3, network: 'LTE' });
-    expect(describe(s)).toBe('Phone battery 80%, charging. Signal 3 of 4 bars, LTE');
+    expect(describe(s)).toBe('폰 배터리 80%, 충전 중. 신호 4칸 중 3칸, LTE');
   });
   it('rejects nonsense', () => {
     expect(parsePhoneStatus({ bat: 300, sig: 9, net: '<b>', chg: 'yes' })).toEqual({ battery: null, charging: false, signal: null, network: '' });
   });
   it('no service', () => {
-    expect(describe(parsePhoneStatus({ sig: -1, bat: 5 }))).toBe('Phone battery 5%. No mobile signal');
+    expect(describe(parsePhoneStatus({ sig: -1, bat: 5 }))).toBe('폰 배터리 5%. 모바일 신호 없음');
   });
   it('keeps the edges and rounds the battery', () => {
     expect(parsePhoneStatus({ bat: 0, sig: 0 })).toMatchObject({ battery: 0, signal: 0 });
@@ -28,11 +28,11 @@ group('phone status', () => {
   });
   it('describes partial status', () => {
     expect(describe(parsePhoneStatus({}))).toBe('');
-    expect(describe(parsePhoneStatus({ sig: 0 }))).toBe('Signal 0 of 4 bars');
-    expect(describe(parsePhoneStatus({ sig: 2, net: '5G' }))).toBe('Signal 2 of 4 bars, 5G');
-    expect(describe(parsePhoneStatus({ bat: 50, chg: false }))).toBe('Phone battery 50%');
+    expect(describe(parsePhoneStatus({ sig: 0 }))).toBe('신호 4칸 중 0칸');
+    expect(describe(parsePhoneStatus({ sig: 2, net: '5G' }))).toBe('신호 4칸 중 2칸, 5G');
+    expect(describe(parsePhoneStatus({ bat: 50, chg: false }))).toBe('폰 배터리 50%');
     // No service hides the network label.
-    expect(describe(parsePhoneStatus({ sig: -1, net: 'LTE' }))).toBe('No mobile signal');
+    expect(describe(parsePhoneStatus({ sig: -1, net: 'LTE' }))).toBe('모바일 신호 없음');
   });
 });
 

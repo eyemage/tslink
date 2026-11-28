@@ -31,4 +31,4 @@ export function withSize(all: AppSizes, pkg: string, size: AppSize): AppSizes | 
   return out;
 }
 
-export const sizeLabel = (s: AppSize) => `Size: ${s === 'normal' ? 'Normal' : 'Compact'}`;
+export const sizeLabel = (s: AppSize) => `크기: ${s === 'normal' ? '기본' : '넓게'}`;

@@ -94,12 +94,12 @@ describe('pairingView', () => {
 
 describe('qrStatusText', () => {
   it('waits while the phone answers (not scanned yet) or after a single miss', () => {
-    expect(qrStatusText(0, '9.9.0.1', 4433)).toEqual({ text: 'Waiting for your phone…', warn: false });
-    expect(qrStatusText(1, '9.9.0.1', 4433)).toEqual({ text: 'Waiting for your phone…', warn: false });
+    expect(qrStatusText(0, '9.9.0.1', 4433)).toEqual({ text: '폰을 기다리는 중…', warn: false });
+    expect(qrStatusText(1, '9.9.0.1', 4433)).toEqual({ text: '폰을 기다리는 중…', warn: false });
   });
   it('says the address may be wrong once nothing answers twice in a row', () => {
     expect(qrStatusText(2, '9.9.0.1', 4433)).toEqual({
-      text: "Can't reach the phone at 9.9.0.1:4433. Is the car on the phone's hotspot? Otherwise check the address under Advanced.",
+      text: "9.9.0.1:4433의 폰에 연결할 수 없습니다. 차가 폰의 핫스팟에 연결되어 있나요? 아니면 고급 설정의 주소를 확인하세요.",
       warn: true,
     });
   });

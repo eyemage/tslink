@@ -64,6 +64,11 @@ interface Pane {
   id: number;
   el: HTMLElement;
   canvas: HTMLCanvasElement;
+  opening: HTMLElement;
+  openingIcon: HTMLElement;
+  openingLabel: HTMLElement;
+  openingPkg: string;
+  openingTimer: number;
   layout: PaneLayout;              // what we asked for
   video: { w: number; h: number } | null; // what the phone announced
   stats: PaneStats | null;
@@ -71,18 +76,143 @@ interface Pane {
 
 const panes: Pane[] = [];
 
+/** The pane app launches and the back/home keys go to: the one last touched (or picked in the launcher). */
+let activePane = 0;
+
 function addPane(id: number): Pane {
   const el = document.createElement('div');
   el.className = 'pane';
   const canvas = document.createElement('canvas');
-  el.appendChild(canvas);
+  // A short placeholder per pane instead of a black or stale frame while an app opens.
+  const opening = document.createElement('div');
+  opening.className = 'opening';
+  opening.hidden = true;
+  const openingCard = document.createElement('div');
+  openingCard.className = 'opening-card';
+  const openingIcon = document.createElement('div');
+  openingIcon.className = 'opening-icon';
+  const openingLabel = document.createElement('div');
+  openingLabel.className = 'opening-label';
+  openingCard.append(openingIcon, openingLabel);
+  opening.appendChild(openingCard);
+  el.append(canvas, opening);
   $('panes').appendChild(el);
   const off = canvas.transferControlToOffscreen();
   toWorker({ type: 'canvas', pane: id, canvas: off }, [off]);
-  const p: Pane = { id, el, canvas, layout: { id, w: 0, h: 0, dpi: PANE_DPI }, video: null, stats: null };
+  const p: Pane = { id, el, canvas, opening, openingIcon, openingLabel, openingPkg: '', openingTimer: 0, layout: { id, w: 0, h: 0, dpi: PANE_DPI }, video: null, stats: null };
   attachTouch({ pane: id, el: canvas, rippleHost: el, send, size: () => p.video ?? p.layout });
+  // Touching a pane makes it the target for launches and keys (no-op in single-pane use).
+  el.addEventListener('pointerdown', () => setActivePane(id));
   panes.push(p);
   return p;
+}
+
+function removePane(id: number) {
+  const i = panes.findIndex((p) => p.id === id);
+  if (i < 0) return;
+  const [p] = panes.splice(i, 1);
+  clearTimeout(p.openingTimer);
+  p.el.remove();
+}
+
+const splitOn = () => panes.length > 1;
+
+function setActivePane(id: number) {
+  if (!panes.some((p) => p.id === id)) return;
+  activePane = id;
+  // The focus frame only means something with more than one pane on screen.
+  for (const p of panes) p.el.classList.toggle('active', splitOn() && p.id === id);
+  renderPanePicker();
+}
+
+/** Split view on/off: the right pane appears or goes away (its apps close with its display). */
+function setSplit(on: boolean) {
+  const has = panes.some((p) => p.id === 1);
+  if (on === has) return;
+  if (on) {
+    addPane(1);
+    applyRatio();
+    placeDivider();
+    setActivePane(1); // the new half is empty: the next launch fills it
+    // Bring back what the right half had last time, when we know it; else let the driver pick.
+    const mem = paneMemory.get(1);
+    const back = mem && (apps.find((a) => a.pkg === mem) ?? recents.find((a) => a.pkg === mem));
+    if (back && lastStatus.s === 'connected') launch(back, 1);
+    else showLauncher(true);
+  } else {
+    const hadFront = fronts.get(1);
+    removePane(1);
+    placeDivider();
+    fronts.delete(1);
+    setActivePane(0);
+    // Its display goes away, and with it what ran on it (Android closes the tasks).
+    if (hadFront) toast('오른쪽 화면이 닫혔습니다: 앱이 종료됐어요');
+  }
+  $('btn-split').classList.toggle('active', on);
+  try { localStorage.setItem(SPLIT_KEY, on ? '1' : '0'); } catch { /* no storage */ }
+  measureLayout();
+  // The pane list itself changed: send even when no single size did.
+  send({ t: 'layout', panes: panes.map((p) => p.layout) });
+}
+
+// ---------- split ratio: the divider between the panes ----------
+
+/** Left pane's share of the width in split view (clamped 25–75%), persisted. */
+const RATIO_KEY = 'tslink.ratio';
+let splitRatio = 0.5;
+try {
+  const r = Number(localStorage.getItem(RATIO_KEY));
+  if (r >= 0.25 && r <= 0.75) splitRatio = r;
+} catch { /* no storage: half and half */ }
+
+function applyRatio() {
+  const p0 = panes.find((p) => p.id === 0);
+  const p1 = panes.find((p) => p.id === 1);
+  if (!p0 || !p1) return;
+  p0.el.style.flex = `${splitRatio} 1 0`;
+  p1.el.style.flex = `${1 - splitRatio} 1 0`;
+}
+
+const divider = document.createElement('div');
+divider.id = 'divider';
+divider.setAttribute('role', 'separator');
+divider.setAttribute('aria-label', '화면 비율 조절 (두 번 탭하면 초기화)');
+
+/** The phone re-renders at the new size: only when the drag ends, never mid-drag. */
+function commitRatio() {
+  try { localStorage.setItem(RATIO_KEY, String(Math.round(splitRatio * 100) / 100)); } catch { /* no storage */ }
+  measureLayout();
+  send({ t: 'layout', panes: panes.map((p) => p.layout) });
+}
+
+divider.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  try { divider.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+});
+divider.addEventListener('pointermove', (e) => {
+  if (!divider.hasPointerCapture(e.pointerId)) return;
+  const r = $('panes').getBoundingClientRect();
+  if (!r.width) return;
+  splitRatio = Math.min(0.75, Math.max(0.25, (e.clientX - r.left) / r.width));
+  applyRatio(); // visual only: the stream letterboxes until the drag ends
+});
+const endDrag = (e: PointerEvent) => {
+  if (!divider.hasPointerCapture(e.pointerId)) return;
+  commitRatio();
+};
+divider.addEventListener('pointerup', endDrag);
+divider.addEventListener('pointercancel', endDrag);
+divider.addEventListener('dblclick', () => {
+  splitRatio = 0.5;
+  applyRatio();
+  commitRatio();
+});
+
+/** The divider sits between the panes while split; it leaves no trace otherwise. */
+function placeDivider() {
+  const p1 = panes.find((p) => p.id === 1);
+  if (p1) $('panes').insertBefore(divider, p1.el);
+  else divider.remove();
 }
 
 const even = (n: number) => Math.max(2, Math.floor(n / 2) * 2);
@@ -116,7 +246,20 @@ new ResizeObserver(() => {
   layoutTimer = window.setTimeout(sendLayout, 250);
 }).observe($('panes'));
 
+/** Split view across restarts of this page. */
+const SPLIT_KEY = 'tslink.split';
+
 addPane(0);
+let savedSplit = false;
+try { savedSplit = localStorage.getItem(SPLIT_KEY) === '1'; } catch { /* no storage */ }
+if (savedSplit) {
+  addPane(1);
+  applyRatio();
+  placeDivider();
+}
+setActivePane(0);
+$('btn-split').classList.toggle('active', splitOn());
+$('btn-split').addEventListener('click', () => setSplit(!splitOn()));
 
 // ---------- connection ----------
 
@@ -134,7 +277,7 @@ function onDecodeError(m: { pane: number; codec: Codec; text: string }) {
   if (!hevcErrors.push(performance.now())) return;
   h264Only = true;
   logLine('HEVC keeps failing: reconnecting with H.264 only');
-  toast('Switched to H.264');
+  toast('H.264로 전환했습니다');
   conn.restart();
 }
 
@@ -172,7 +315,7 @@ sessionStorage.removeItem(OVERRIDE_KEY);
 let settings: Settings = effective(overrides);
 if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 // A link can point the page at another phone: never let that go unnoticed.
-if (overrides) setTimeout(() => toast(`Dev override active: ${settings.host}:${settings.port}`), 0);
+if (overrides) setTimeout(() => toast(`개발자 오버라이드 사용 중: ${settings.host}:${settings.port}`), 0);
 // Editing the fragment of an open page doesn't reload it: apply overrides by reloading.
 addEventListener('hashchange', () => { if (location.hash) location.reload(); });
 const rtt = new Samples(250); // ~5 s of 20 ms pings
@@ -210,28 +353,27 @@ function send(m: PageMsg) {
 
 let phoneName = '';
 let rateKbps = 0;
-/** Set on each new session: the phone may have restarted with nothing on the pane. */
-let resumePending = false;
+/** Panes the session hasn't reported yet: what the car was showing is brought back on each. */
+const resumePanes = new Set<number>();
 function onMessage(m: PhoneMsg) {
   switch (m.t) {
     case 'hello':
-      resumePending = true;
+      for (const p of panes) resumePanes.add(p.id);
       phoneName = m.device || 'phone';
-      showStatus({ s: 'connected', text: `Connected to ${phoneName}` });
+      showStatus({ s: 'connected', text: `${phoneName}에 연결됨` });
       break;
     case 'pane': {
       const p = panes.find((x) => x.id === m.id);
       if (!p) break;
       p.video = { w: m.w, h: m.h };
       toWorker({ type: 'pane', pane: m.id, w: m.w, h: m.h, codec: m.codec });
-      // Bring back what the car was showing (a no-op if it's still in front).
-      if (resumePending && m.id === 0) {
-        resumePending = false;
-        const r = resumeAction(recents, current, m.front);
-        if (r && 'launch' in r) send({ t: 'launch', pane: 0, pkg: r.launch.pkg, cls: r.launch.cls });
+      // Bring back what the car was showing on this pane (a no-op if it's still in front).
+      if (resumePanes.delete(m.id)) {
+        const r = resumeAction(recents, fronts.get(m.id) ?? null, m.front);
+        if (r && 'launch' in r) send({ t: 'launch', pane: m.id, pkg: r.launch.pkg, cls: r.launch.cls });
         // A reloaded page doesn't know: the phone says what it put back, so
         // show that instead of the launcher on top of it.
-        else if (r) showFront(r.front);
+        else if (r) showFront(r.front, m.id);
       }
       break;
     }
@@ -240,7 +382,7 @@ function onMessage(m: PhoneMsg) {
     case 'media': setMedia(parseMedia(m as Record<string, unknown>)); break;
     case 'phone': showPhoneStatus(m as Record<string, unknown>); break;
     case 'rate': rateKbps = Number(m.kbps) || 0; break;
-    case 'error': toast(`Phone: ${m.msg}`); break;
+    case 'error': toast(`폰: ${m.msg}`); break;
     case 'notif': {
       const n = sanitizeNotif(m);
       // A replay after a reconnect of something the driver already dismissed: skip.
@@ -253,7 +395,11 @@ function onMessage(m: PhoneMsg) {
     case 'notif-gone': if (validId(m.id)) forget(m.id); break;
     // The phone re-sends what's current (or notification access ended): drop ours.
     case 'notif-reset': clearNotifs(); break;
-    case 'launched': if (m.pane === 0 && m.pkg === openingPkg) openingDone(OPENING_AFTER_LAUNCH_MS); break;
+    case 'launched': {
+      const p = panes.find((x) => x.id === m.pane);
+      if (p && m.pkg === p.openingPkg) openingDone(OPENING_AFTER_LAUNCH_MS, p);
+      break;
+    }
   }
 }
 
@@ -286,9 +432,11 @@ function remember(id: string) {
   if (dismissed.size > 200) dismissed.delete(dismissed.values().next().value!);
 }
 
-/** [pkg] is in front on the car screen (the phone says so): sidebar and launcher follow. */
-function showFront(pkg: string) {
-  current = pkg;
+/** [pkg] is in front on a pane (the phone says so): sidebar and launcher follow. */
+function showFront(pkg: string, pane: number) {
+  fronts.set(pane, pkg);
+  paneMemory.set(pane, pkg);
+  savePaneMemory();
   const next = withFront(recents, apps, pkg);
   if (next) setRecents(next);
   // Not on the sidebar yet: the app list usually comes after the pane; add it then.
@@ -297,13 +445,14 @@ function showFront(pkg: string) {
 }
 let frontPending: string | null = null;
 
-/** Open a notification's app on the car (the phone opens it; see notif-open). */
+/** Open a notification's app on the car (the phone opens it on pane 0; see notif-open). */
 function openNotif(n: Notif) {
   send({ t: 'notif-open', id: n.id });
-  showOpening(n.app, n.icon, OPENING_NOTIF_MS);
+  const p = panes.find((x) => x.id === 0);
+  if (p) showOpening(p, n.app, n.icon, OPENING_NOTIF_MS);
   dismiss(n.id);
   showTray(false);
-  showFront(n.pkg); // in front, like a launch (not behind the launcher)
+  showFront(n.pkg, 0); // in front, like a launch (not behind the launcher)
 }
 
 function setTray(next: Notif[]) {
@@ -336,7 +485,7 @@ function renderTray() {
   if (!tray.length) {
     const none = document.createElement('div');
     none.className = 'tray-empty';
-    none.textContent = 'No notifications';
+    none.textContent = '알림 없음';
     $('tray-list').replaceChildren(none);
     return;
   }
@@ -345,7 +494,7 @@ function renderTray() {
     row.className = `tray-item ${n.kind}`;
     const body = document.createElement('button');
     body.className = 'tray-body';
-    body.setAttribute('aria-label', `Open ${n.app}: ${n.title}`);
+    body.setAttribute('aria-label', `${n.app} 열기: ${n.title}`);
     body.append(iconEl(n.app, n.icon), notifTexts(n));
     body.addEventListener('click', () => { if (performance.now() - trayShownAt >= TAP_GUARD_MS) openNotif(n); });
     row.append(body, dismissButton(n.id));
@@ -410,7 +559,7 @@ function setMedia(n: NowPlaying | null) {
   btn.hidden = !n;
   if (!n) { showMedia(false); return; }
   btn.classList.toggle('playing', n.playing);
-  btn.setAttribute('aria-label', `Now playing: ${n.title}`);
+  btn.setAttribute('aria-label', `재생 중: ${n.title}`);
   paintArt($('media-thumb'), n);
   themeMedia(n);
   if (!$('media').hidden) renderMedia();
@@ -423,12 +572,12 @@ function renderMedia() {
   $('media-title').textContent = n.title;
   $('media-sub').textContent = subtitle(n);
   $('media-play-icon').setAttribute('d', n.playing ? PAUSE_ICON : PLAY_ICON);
-  $('media-play').setAttribute('aria-label', n.playing ? 'Pause' : 'Play');
+  $('media-play').setAttribute('aria-label', n.playing ? '일시정지' : '재생');
   $<HTMLButtonElement>('media-prev').disabled = !n.prev;
   $<HTMLButtonElement>('media-next').disabled = !n.next;
   const app = apps.find((a) => a.pkg === n.pkg);
   $('media-open').hidden = !app;
-  $('media-open').textContent = `Open ${app?.label ?? n.app}`;
+  $('media-open').textContent = `${app?.label ?? n.app} 열기`;
 }
 
 let mediaShownAt = 0;
@@ -471,26 +620,24 @@ $('tray-clear').addEventListener('click', () => {
 const OPENING_MAX_MS = 3000;
 const OPENING_AFTER_LAUNCH_MS = 450;
 const OPENING_NOTIF_MS = 1800;
-let openingTimer = 0;
-/** Package the placeholder is for: a late `launched` of an earlier app mustn't hide it. */
-let openingPkg = '';
 
-function showOpening(label: string, icon: string | undefined, maxMs = OPENING_MAX_MS, pkg = '') {
-  openingPkg = pkg;
-  $('opening-icon').replaceChildren(iconEl(label, icon));
-  $('opening-label').textContent = label;
-  $('opening').hidden = false;
-  openingDone(maxMs);
+function showOpening(p: Pane, label: string, icon: string | undefined, maxMs = OPENING_MAX_MS, pkg = '') {
+  // openingPkg: a late `launched` of an earlier app mustn't hide the placeholder.
+  p.openingPkg = pkg;
+  p.openingIcon.replaceChildren(iconEl(label, icon));
+  p.openingLabel.textContent = label;
+  p.opening.hidden = false;
+  openingDone(maxMs, p);
 }
 
-function showOpeningApp(a: AppInfo) {
-  showOpening(a.label || a.pkg, vettedIcon(a), OPENING_MAX_MS, a.pkg);
+function showOpeningApp(p: Pane, a: AppInfo) {
+  showOpening(p, a.label || a.pkg, vettedIcon(a), OPENING_MAX_MS, a.pkg);
 }
 
 /** Hide the placeholder after [ms] (the app gets a moment to draw its first frames). */
-function openingDone(ms: number) {
-  clearTimeout(openingTimer);
-  openingTimer = window.setTimeout(() => { $('opening').hidden = true; }, ms);
+function openingDone(ms: number, p: Pane) {
+  clearTimeout(p.openingTimer);
+  p.openingTimer = window.setTimeout(() => { p.opening.hidden = true; }, ms);
 }
 const bannerEls = new Map<string, HTMLElement>();
 let bannerTimer = 0;
@@ -518,7 +665,7 @@ function closeIcon(): SVGSVGElement {
 function dismissButton(id: string): HTMLButtonElement {
   const close = document.createElement('button');
   close.className = 'notif-close';
-  close.setAttribute('aria-label', 'Dismiss');
+  close.setAttribute('aria-label', '닫기');
   close.appendChild(closeIcon());
   close.addEventListener('click', () => dismiss(id));
   return close;
@@ -562,7 +709,7 @@ function fillBanner(el: HTMLElement, n: Notif) {
   el.className = `notif ${n.kind}`;
   const body = el.firstElementChild as HTMLElement;
   body.replaceChildren(iconEl(n.app, n.icon), notifTexts(n));
-  body.setAttribute('aria-label', `Open ${n.app}: ${n.title}`);
+  body.setAttribute('aria-label', `${n.app} 열기: ${n.title}`);
 }
 
 /** App, title and (if enabled) text of a notification: textContent only. */
@@ -593,7 +740,7 @@ function renderBanners() {
     const more = el.querySelector<HTMLElement>('.notif-more')!;
     more.hidden = b.n.kind === 'call' || others === 0;
     more.textContent = `+${others}`;
-    more.setAttribute('aria-label', `${others} more notifications`);
+    more.setAttribute('aria-label', `알림 ${others}개 더`);
     if (host.children[i] !== el) host.insertBefore(el, host.children[i] ?? null);
   });
 }
@@ -711,7 +858,7 @@ async function onApps(list: AppInfo[]) {
   const valid = list.filter((a) => a && typeof a.pkg === 'string');
   missingIcons = applyCache(valid, iconCache).filter((p) => p.length <= MAX_PKG_CHARS && PKG_RE.test(p)).slice(0, MAX_CACHED);
   setApps(valid);
-  if (frontPending && frontPending === current) {
+  if (frontPending && isFront(frontPending)) {
     const next = withFront(recents, apps, frontPending);
     if (next) setRecents(next);
   }
@@ -748,7 +895,31 @@ function onIcons(list: { pkg: string; ih: string; icon: string }[]) {
 // ---------- apps, launcher, recents ----------
 
 let apps: AppInfo[] = [];
-let current: string | null = null;
+/** The front app per pane (what the page last launched there or the phone reported). */
+const fronts = new Map<number, string>();
+/**
+ * What each pane last showed, kept when its pane goes away (unsplit): re-splitting
+ * brings it back. Only an explicit close forgets. Persisted as {pane: pkg}.
+ */
+const paneMemory = new Map<number, string>();
+const PANEAPPS_KEY = 'tslink.paneapps';
+try {
+  const saved = JSON.parse(localStorage.getItem(PANEAPPS_KEY) || '{}');
+  for (const [id, pkg] of Object.entries(saved)) {
+    if (typeof pkg === 'string' && PKG_RE.test(pkg)) paneMemory.set(Number(id), pkg);
+  }
+} catch { /* corrupt or no storage: empty memory */ }
+function savePaneMemory() {
+  try { localStorage.setItem(PANEAPPS_KEY, JSON.stringify(Object.fromEntries(paneMemory))); } catch { /* no storage */ }
+}
+/** Any pane with an app in front: until then the launcher has nothing behind it. */
+const anyFront = () => fronts.size > 0;
+/** The pane whose front app is [pkg], if any. */
+const paneOfFront = (pkg: string): number | null => {
+  for (const [id, p] of fronts) if (p === pkg) return id;
+  return null;
+};
+const isFront = (pkg: string): boolean => paneOfFront(pkg) !== null;
 let recents: AppInfo[] = loadRecents();
 /** Apps pinned to the top of the sidebar (shown there whether running or not). */
 let pins: AppInfo[] = loadPins();
@@ -836,13 +1007,13 @@ function renderGrid() {
     return;
   }
   const list = filterApps(apps, query);
-  const title = `Apps matching “${query.trim()}”`;
+  const title = `“${query.trim()}” 검색 결과`;
   if (list.length) {
     $('grid').replaceChildren(appSection(title, list));
   } else {
     const none = document.createElement('div');
     none.className = 'no-match';
-    none.textContent = `No apps match “${query.trim()}”`;
+    none.textContent = `“${query.trim()}”와 일치하는 앱이 없습니다`;
     $('grid').replaceChildren(none);
   }
 }
@@ -877,9 +1048,9 @@ function openSheet(a: AppInfo) {
   const pinned = isPinned(pins, a);
   const full = !pinned && pins.length >= MAX_PINS;
   const pin = $<HTMLButtonElement>('sheet-pin');
-  if (pinned) pin.textContent = 'Unpin from sidebar';
-  else if (full) pin.textContent = `Sidebar full (${MAX_PINS}): unpin one first`;
-  else pin.textContent = 'Pin to sidebar';
+  if (pinned) pin.textContent = '사이드바 고정 해제';
+  else if (full) pin.textContent = `사이드바 가득 참(${MAX_PINS}개): 하나를 먼저 해제하세요`;
+  else pin.textContent = '사이드바에 고정';
   pin.disabled = full;
   $('sheet-size').textContent = sizeLabel(sizeOf(a.pkg));
   $('sheet-close').hidden = !recents.some((r) => r.pkg === a.pkg); // only running apps
@@ -906,12 +1077,12 @@ $('sheet-open').addEventListener('click', sheetAction((a) => launch(a)));
 $('sheet-pin').addEventListener('click', sheetAction((a) => {
   if (isPinned(pins, a)) { setPins(removePin(pins, a)); return; }
   const next = addPin(pins, a);
-  if (next) { setPins(next); toast(`${a.label || a.pkg} pinned to the sidebar`); }
+  if (next) { setPins(next); toast(`${a.label || a.pkg} 앱을 사이드바에 고정했습니다`); }
 }));
 $('sheet-close').addEventListener('click', sheetAction((a) => closeApp(a.pkg)));
 $('sheet-size').addEventListener('click', sheetAction((a) => {
   const next = withSize(appSizes, a.pkg, nextSize(sizeOf(a.pkg)));
-  if (!next) { toast('Too many apps with their own size: set one back to Normal'); return; }
+  if (!next) { toast('크기를 지정한 앱이 너무 많습니다: 하나를 기본으로 되돌리세요'); return; }
   appSizes = next;
   try { localStorage.setItem(SIZES_KEY, JSON.stringify(appSizes)); } catch { /* this session only */ }
   conn.send({ t: 'app-sizes', apps: appSizes });
@@ -926,16 +1097,21 @@ $('sheet').addEventListener('click', (e) => {
 function updateLauncherMsg() {
   let msg = '';
   if (!apps.length) {
-    msg = lastStatus.s === 'connected' ? 'Loading apps…' : lastStatus.text || 'Not connected';
+    msg = lastStatus.s === 'connected' ? '앱 불러오는 중…' : lastStatus.text || '연결 안 됨';
   }
   $('launcher-msg').textContent = msg;
 }
 
-function launch(a: AppInfo) {
-  send({ t: 'launch', pane: 0, pkg: a.pkg, cls: a.cls });
-  if (a.pkg !== current) showOpeningApp(a);
+function launch(a: AppInfo, paneId = activePane) {
+  const p = panes.find((x) => x.id === paneId) ?? panes[0];
+  // Front somewhere else? Android moves the app here rather than copying it.
+  for (const [id, pkg] of fronts) if (pkg === a.pkg && id !== p.id) fronts.delete(id);
+  send({ t: 'launch', pane: p.id, pkg: a.pkg, cls: a.cls });
+  if (a.pkg !== fronts.get(p.id)) showOpeningApp(p, a);
   showTray(false);
-  current = a.pkg;
+  fronts.set(p.id, a.pkg);
+  paneMemory.set(p.id, a.pkg);
+  savePaneMemory();
   setRecents([a, ...recents.filter((r) => !(r.pkg === a.pkg && r.cls === a.cls))]);
   showLauncher(false);
 }
@@ -955,25 +1131,35 @@ function closeApp(pkg: string) {
   // Closing an app doesn't stop its music (Android keeps the player service):
   // closing the one that plays means "stop it".
   if (nowPlaying?.pkg === pkg && nowPlaying.playing) mediaCmd('pause', true);
-  const r = afterClose(recents, current, pkg);
+  const paneId = paneOfFront(pkg) ?? activePane;
+  const pane = panes.find((x) => x.id === paneId) ?? panes[0];
+  // What may come up next on this pane: nothing that's on show on the other one.
+  const movable = recents.filter((a) => { const w = paneOfFront(a.pkg); return w === null || w === pane.id; });
+  const r = afterClose(movable, fronts.get(pane.id) ?? null, pkg);
   if (r.next) {
-    send({ t: 'launch', pane: 0, pkg: r.next.pkg, cls: r.next.cls });
-    showOpeningApp(r.next);
-    current = r.next.pkg;
+    send({ t: 'launch', pane: pane.id, pkg: r.next.pkg, cls: r.next.cls });
+    showOpeningApp(pane, r.next);
+    fronts.set(pane.id, r.next.pkg);
+    paneMemory.set(pane.id, r.next.pkg);
   } else if (r.wasCurrent) {
-    current = null;
-    showLauncher(true);
+    fronts.delete(pane.id);
+    // Deliberately closed with nothing behind it: re-splitting mustn't bring it back.
+    if (paneMemory.get(pane.id) === pkg) paneMemory.delete(pane.id);
+    if (!anyFront()) showLauncher(true);
   }
-  send({ t: 'close', pane: 0, pkg });
+  savePaneMemory();
+  // The instance lives on one display only, but the page doesn't track background
+  // stacks: close everywhere, it's a no-op where the app isn't.
+  for (const p of panes) send({ t: 'close', pane: p.id, pkg });
   $('recents').querySelectorAll<HTMLElement>('.recent').forEach((el) => {
-    el.classList.toggle('current', el.dataset.pkg === current);
+    el.classList.toggle('current', !!el.dataset.pkg && isFront(el.dataset.pkg));
     // A pinned app stays on the sidebar, just no longer running.
     if (el.dataset.pkg !== pkg) return;
     if (el.classList.contains('pinned')) el.classList.remove('running');
     else el.classList.add('leaving');
   });
   // Re-launched within the animation? Then it stays on the sidebar.
-  setTimeout(() => setRecents(recents.filter((a) => a.pkg !== pkg || a.pkg === current)), LEAVE_MS);
+  setTimeout(() => setRecents(recents.filter((a) => a.pkg !== pkg || isFront(a.pkg))), LEAVE_MS);
 }
 
 
@@ -992,9 +1178,9 @@ function renderRecents() {
 function railApp(a: AppInfo, pinned: boolean): HTMLButtonElement {
   const b = document.createElement('button');
   const running = recents.some((r) => r.pkg === a.pkg);
-  b.className = 'rail-btn recent' + (pinned ? ' pinned' : '') + (pinned && running ? ' running' : '') + (a.pkg === current ? ' current' : '');
+  b.className = 'rail-btn recent' + (pinned ? ' pinned' : '') + (pinned && running ? ' running' : '') + (isFront(a.pkg) ? ' current' : '');
   b.dataset.pkg = a.pkg;
-  b.setAttribute('aria-label', pinned ? `${a.label} (pinned)` : a.label);
+  b.setAttribute('aria-label', pinned ? `${a.label} (고정됨)` : a.label);
   b.append(appIcon(a));
   attachLongPress(b, () => openSheet(a)); // hold for the menu: open, pin, close
   b.addEventListener('click', () => launch(a));
@@ -1003,21 +1189,37 @@ function railApp(a: AppInfo, pinned: boolean): HTMLButtonElement {
 
 let launcherOn = false;
 function showLauncher(on: boolean) {
-  if (on) { $('opening').hidden = true; showTray(false); }
-  else if (query) setQuery(''); // the full launcher next time
+  if (on) {
+    for (const p of panes) p.opening.hidden = true;
+    showTray(false);
+    renderPanePicker();
+  } else if (query) setQuery(''); // the full launcher next time
   launcherOn = on;
   $('launcher').hidden = !on;
   $('btn-home').classList.toggle('active', on);
 }
 
+/** Which half launcher taps fill: only meaningful (and shown) in split view. */
+function renderPanePicker() {
+  const picker = $('pane-picker');
+  picker.hidden = !splitOn();
+  picker.querySelectorAll<HTMLElement>('button').forEach((b) => {
+    b.classList.toggle('sel', Number(b.dataset.pane) === activePane);
+  });
+}
+$('pane-picker').querySelectorAll<HTMLElement>('button').forEach((b) => {
+  b.addEventListener('click', () => setActivePane(Number(b.dataset.pane)));
+});
+
 $('btn-home').addEventListener('click', () => {
   const on = !launcherOn;
-  if (on) send({ t: 'key', pane: 0, k: 'home' });
-  showLauncher(on || !current); // until something is launched, there's nothing behind it
+  if (on) send({ t: 'key', pane: activePane, k: 'home' });
+  showLauncher(on || !anyFront()); // until something is launched, there's nothing behind it
 });
 $('btn-back').addEventListener('click', () => {
-  if (launcherOn && current) { showLauncher(false); return; }
-  send({ t: 'key', pane: 0, k: 'back' });
+  const front = fronts.get(activePane);
+  if (launcherOn && front) { showLauncher(false); return; }
+  send({ t: 'key', pane: activePane, k: 'back' });
 });
 
 // ---------- clock + debug ----------
@@ -1037,7 +1239,7 @@ function showPhoneStatus(m: Record<string, unknown>) {
   bat.classList.toggle('low', (s.battery ?? 100) <= 15 && !s.charging);
   bat.classList.toggle('charging', s.charging);
   $('battery-pct').textContent = s.battery === null ? '' : `${s.battery}${s.charging ? '⚡' : ''}`;
-  $('clock').setAttribute('aria-label', `Clock (tap for debug info). ${describePhone(s)}`);
+  $('clock').setAttribute('aria-label', `시계 (탭하면 디버그 정보). ${describePhone(s)}`);
 }
 
 function tickClock() {
@@ -1171,7 +1373,7 @@ function onPaired(sealed: string) {
   save(s);
   settings = { ...settings, code, host, port };
   showPairing(false);
-  toast('Paired with your phone');
+  toast('폰과 페어링했습니다');
   if (!DEMO) conn.restart();
 }
 
@@ -1196,7 +1398,7 @@ function showPairing(on: boolean) {
   // The saved code is never shown: masked placeholder, empty field keeps it.
   codeEl.placeholder = s.code ? maskCode(s.code) : 'ABCD-EFGH-JKLM';
   codeEl.required = !s.code;
-  $('f-code-hint').textContent = s.code ? 'Saved — leave empty to keep it, or type a new code' : '';
+  $('f-code-hint').textContent = s.code ? '저장됨 — 비워두면 유지, 새 코드 입력 시 변경' : '';
   $<HTMLInputElement>('f-host').value = s.host;
   $<HTMLInputElement>('f-port').value = String(s.port);
   $('f-error').textContent = '';
@@ -1235,7 +1437,7 @@ $('f-address-use').addEventListener('click', () => {
   const port = validPort(portText)!;
   save({ ...loadSaved(), host, port });
   settings = { ...settings, host, port };
-  toast(`Connecting to ${host}:${port}`);
+  toast(`${host}:${port}에 연결합니다`);
   // QR up: wait for the scan at the new address (a code that doesn't work
   // yet would only fail handshakes there); otherwise reconnect with the code.
   if (pairingSecret) {
@@ -1269,11 +1471,11 @@ form.addEventListener('submit', (e) => {
 // untested; no section at all without it). The pane re-measures on resize and
 // the phone follows. Message text is the phone's setting (TSLink > Notifications).
 $('display').hidden = !document.fullscreenEnabled;
-const syncFullscreen = () => { $('f-fullscreen').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'; };
+const syncFullscreen = () => { $('f-fullscreen').textContent = document.fullscreenElement ? '전체 화면 종료' : '전체 화면'; };
 document.addEventListener('fullscreenchange', syncFullscreen);
 $('f-fullscreen').addEventListener('click', () => {
   const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-  p.catch((e: unknown) => toast(`Full screen not available: ${e instanceof Error ? e.message : String(e)}`));
+  p.catch((e: unknown) => toast(`전체 화면을 사용할 수 없습니다: ${e instanceof Error ? e.message : String(e)}`));
 });
 
 $('f-cancel').addEventListener('click', () => { stopQrPairing(); showPairing(false); });
@@ -1285,7 +1487,7 @@ showLauncher(true);
 renderRecents();
 
 if (DEMO) {
-  showStatus({ s: 'connected', text: 'Demo mode' });
+  showStatus({ s: 'connected', text: '데모 모드' });
   const p = panes[0];
   p.video = { w: DEMO_W, h: DEMO_H };
   toWorker({ type: 'reset' });
@@ -1297,7 +1499,7 @@ if (DEMO) {
   onMessage({ t: 'media', pkg: 'com.spotify.music', app: 'Spotify', title: 'Night Drive', artist: 'Demo Band', playing: true, prev: true, next: true });
   void startDemo(forwardFrame, (msg) => showStatus({ s: 'error', text: msg }));
 } else if (!settings.code) {
-  showStatus({ s: 'idle', text: 'Not paired' });
+  showStatus({ s: 'idle', text: '페어링 안 됨' });
   showPairing(true); // first visit: the QR code (typing stays one tap away)
 } else {
   conn.start();

@@ -13,10 +13,10 @@ export interface Help {
   retry: boolean;
 }
 
-const HOTSPOT = 'Is the car connected to your phone\'s hotspot (Wi-Fi)?';
-const RUNNING = 'Is TSLink on? Open it on the phone: the status should say Ready.';
-const CODE_AGAIN = 'Pairing code changed? Tap Pairing and scan the QR code with TSLink, or type the new code.';
-const ADDRESS = 'Still nothing? Check the phone address in Pairing.';
+const HOTSPOT = '차가 폰의 핫스팟(Wi-Fi)에 연결되어 있나요?';
+const RUNNING = 'TSLink가 켜져 있나요? 폰에서 열어보세요: 상태가 Ready여야 합니다.';
+const CODE_AGAIN = '페어링 코드가 바뀌었나요? 페어링을 탭하고 TSLink로 QR 코드를 스캔하거나 새 코드를 입력하세요.';
+const ADDRESS = '그래도 안 되나요? 페어링에서 폰 주소를 확인하세요.';
 
 /** The connection's error text without the " · retrying in Ns" suffix. */
 export const errorText = (text: string): string => text.replace(/ · retrying in .*$/, '');
@@ -31,20 +31,20 @@ export function helpKind(text: string): HelpKind {
 }
 
 const HELP: Record<HelpKind, Omit<Help, 'detail' | 'retry'>> = {
-  connecting: { kind: 'connecting', title: 'Connecting to your phone…', steps: [HOTSPOT, RUNNING, CODE_AGAIN] },
-  unreachable: { kind: 'unreachable', title: 'Can\'t reach your phone', steps: [HOTSPOT, RUNNING, ADDRESS] },
+  connecting: { kind: 'connecting', title: '폰에 연결하는 중…', steps: [HOTSPOT, RUNNING, CODE_AGAIN] },
+  unreachable: { kind: 'unreachable', title: '폰에 연결할 수 없습니다', steps: [HOTSPOT, RUNNING, ADDRESS] },
   code: {
-    kind: 'code', title: 'The phone didn\'t accept the pairing code',
-    steps: ['The pairing code on the phone may have changed.', 'Tap Pairing, then in TSLink tap Pair a car and scan the QR code.', 'Or type the code the phone shows: enter it again.'],
+    kind: 'code', title: '폰이 페어링 코드를 받아들이지 않았습니다',
+    steps: ['폰의 페어링 코드가 바뀌었을 수 있습니다.', '페어링을 탭한 후 TSLink에서 Pair a car를 탭하고 QR 코드를 스캔하세요.', '또는 폰에 표시된 코드를 다시 입력하세요.'],
   },
   // A wrong code, a phone that isn't listening and an unreachable phone all look like this.
   handshake: {
-    kind: 'handshake', title: 'The phone didn\'t answer the secure connection',
-    steps: [HOTSPOT, RUNNING, CODE_AGAIN, 'Is the date and time right on both the car and the phone?'],
+    kind: 'handshake', title: '폰이 보안 연결에 응답하지 않았습니다',
+    steps: [HOTSPOT, RUNNING, CODE_AGAIN, '차와 폰의 날짜·시간이 맞나요?'],
   },
   browser: {
-    kind: 'browser', title: 'This browser can\'t connect',
-    steps: ['TSLink needs WebTransport, which this browser doesn\'t have.', 'Use the car\'s built-in browser after a software update, or a recent Chrome or Edge.'],
+    kind: 'browser', title: '이 브라우저는 연결할 수 없습니다',
+    steps: ['TSLink는 WebTransport가 필요하지만 이 브라우저에는 없습니다.', '차의 소프트웨어 업데이트 후 내장 브라우저를 쓰거나, 최신 Chrome 또는 Edge를 사용하세요.'],
   },
 };
 

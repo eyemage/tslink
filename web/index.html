@@ -12,25 +12,28 @@
 <body>
   <div id="app">
     <nav id="rail">
-      <button id="btn-home" class="rail-btn" aria-label="Apps">
+      <button id="btn-home" class="rail-btn" aria-label="앱 목록">
         <svg viewBox="0 0 24 24"><path d="M4 4h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 10h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 16h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4z"/></svg>
       </button>
+      <button id="btn-split" class="rail-btn" aria-label="분할 화면">
+        <svg viewBox="0 0 24 24"><path d="M4 5h7v14H4zM13 5h7v14h-7z"/></svg>
+      </button>
       <div id="recents"></div>
-      <button id="btn-media" class="rail-btn" aria-label="Now playing" hidden>
+      <button id="btn-media" class="rail-btn" aria-label="재생 중" hidden>
         <span id="media-thumb"></span>
         <span id="media-eq" aria-hidden="true"><i></i><i></i><i></i></span>
       </button>
-      <button id="btn-tray" class="rail-btn small" aria-label="Notifications">
+      <button id="btn-tray" class="rail-btn small" aria-label="알림">
         <svg viewBox="0 0 24 24"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11c0-3.07-1.63-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1z"/></svg>
         <span id="tray-count"></span>
       </button>
-      <button id="btn-back" class="rail-btn" aria-label="Back">
+      <button id="btn-back" class="rail-btn" aria-label="뒤로">
         <svg viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/></svg>
       </button>
-      <button id="btn-settings" class="rail-btn small" aria-label="Settings">
+      <button id="btn-settings" class="rail-btn small" aria-label="설정">
         <svg viewBox="0 0 24 24"><path d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7 7 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.84a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.67 8.48a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.04.24.25.42.49.42h3.84c.24 0 .45-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg>
       </button>
-      <button id="clock" aria-label="Clock (tap for debug info)">
+      <button id="clock" aria-label="시계 (탭하면 디버그 정보)">
         <span id="phone-status" hidden>
           <span id="signal" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="net"></span>
           <span id="battery" aria-hidden="true"><span id="battery-fill"></span></span><span id="battery-pct"></span>
@@ -44,14 +47,18 @@
         <div id="launcher-bar" hidden>
           <div class="search-box">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-            <input id="search" type="search" placeholder="Search apps" aria-label="Search apps" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
-            <button type="button" id="search-clear" aria-label="Clear search" hidden><svg viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+            <input id="search" type="search" placeholder="앱 검색" aria-label="앱 검색" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+            <button type="button" id="search-clear" aria-label="검색 지우기" hidden><svg viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+          </div>
+          <div id="pane-picker" hidden>
+            <span class="picker-label">열 위치</span>
+            <button type="button" data-pane="0">왼쪽</button>
+            <button type="button" data-pane="1">오른쪽</button>
           </div>
         </div>
         <div id="launcher-msg"></div>
         <div id="grid"></div>
       </section>
-      <div id="opening" hidden><div class="opening-card"><div id="opening-icon"></div><div id="opening-label"></div></div></div>
       <section id="help" hidden aria-live="polite">
         <div class="help-card">
           <h2 id="help-title"></h2>
@@ -66,15 +73,15 @@
       <div id="sheet" hidden>
         <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheet-label">
           <div class="sheet-head"><div id="sheet-icon"></div><div id="sheet-label"></div></div>
-          <button type="button" id="sheet-open">Open</button>
-          <button type="button" id="sheet-pin">Pin to sidebar</button>
-          <button type="button" id="sheet-size">Size: Normal</button>
-          <button type="button" id="sheet-close" class="danger">Close app</button>
-          <button type="button" id="sheet-cancel" class="secondary">Cancel</button>
+          <button type="button" id="sheet-open">열기</button>
+          <button type="button" id="sheet-pin">사이드바에 고정</button>
+          <button type="button" id="sheet-size">크기: 기본</button>
+          <button type="button" id="sheet-close" class="danger">앱 종료</button>
+          <button type="button" id="sheet-cancel" class="secondary">취소</button>
         </div>
       </div>
       <div id="notifs" aria-live="polite"></div>
-      <section id="media" hidden aria-label="Now playing">
+      <section id="media" hidden aria-label="재생 중">
         <div class="media-head">
           <span id="media-art"></span>
           <div class="media-texts"><div id="media-title"></div><div id="media-sub"></div></div>
@@ -86,8 +93,8 @@
         </div>
         <button type="button" id="media-open" class="media-open">Open app</button>
       </section>
-      <section id="tray" hidden aria-label="Notifications">
-        <div class="tray-head"><h2>Notifications</h2><button type="button" id="tray-clear">Clear all</button></div>
+      <section id="tray" hidden aria-label="알림">
+        <div class="tray-head"><h2>알림</h2><button type="button" id="tray-clear">모두 지우기</button></div>
         <div id="tray-list"></div>
       </section>
       <div id="status"></div>
@@ -98,41 +105,41 @@
 
   <div id="pairing" hidden>
     <section id="pair-done" hidden aria-labelledby="pair-done-h">
-      <h1 id="pair-done-h">Pair with your phone</h1>
-      <p class="pair-status pair-ok">✓ Paired and connected</p>
-      <p>To pair this car again (for example after Unpair all cars on the phone), show a new QR code.</p>
+      <h1 id="pair-done-h">폰과 페어링</h1>
+      <p class="pair-status pair-ok">✓ 페어링 및 연결됨</p>
+      <p>이 차를 다시 페어링하려면(예: 폰에서 "모든 차 페어링 해제" 후) 새 QR 코드를 표시하세요.</p>
       <div class="row buttons">
-        <button type="button" id="pair-done-close" class="secondary">Close</button>
-        <button type="button" id="pair-again" class="primary">Pair again</button>
+        <button type="button" id="pair-done-close" class="secondary">닫기</button>
+        <button type="button" id="pair-again" class="primary">다시 페어링</button>
       </div>
     </section>
     <section id="pair-qr" hidden aria-labelledby="pair-qr-h">
-      <h1 id="pair-qr-h">Pair with your phone</h1>
-      <p>Scan this code with your phone's camera, or open TSLink and tap <strong>Pair a car (scan QR)</strong>.</p>
-      <canvas id="pair-qr-canvas" aria-label="Pairing QR code"></canvas>
-      <p id="pair-qr-status" class="pair-status">Waiting for your phone…</p>
+      <h1 id="pair-qr-h">폰과 페어링</h1>
+      <p>폰 카메라로 이 코드를 스캔하거나, TSLink를 열고 <strong>Pair a car (scan QR)</strong>를 탭하세요.</p>
+      <canvas id="pair-qr-canvas" aria-label="페어링 QR 코드"></canvas>
+      <p id="pair-qr-status" class="pair-status">폰을 기다리는 중…</p>
       <div class="row buttons">
-        <button type="button" id="pair-qr-cancel" class="secondary">Close</button>
-        <button type="button" id="pair-manual" class="secondary">Type the code instead</button>
+        <button type="button" id="pair-qr-cancel" class="secondary">닫기</button>
+        <button type="button" id="pair-manual" class="secondary">코드 직접 입력</button>
       </div>
     </section>
     <form id="pairing-form" autocomplete="off">
-      <h1>Pair with your phone</h1>
-      <p>Enter the pairing code shown in TSLink on your phone, or <button type="button" id="pair-scan" class="link">pair with a QR code</button>.</p>
-      <label>Pairing code
+      <h1>폰과 페어링</h1>
+      <p>폰의 TSLink에 표시된 페어링 코드를 입력하거나, <button type="button" id="pair-scan" class="link">QR 코드로 페어링</button>하세요.</p>
+      <label>페어링 코드
         <input id="f-code" name="code" placeholder="ABCD-EFGH-JKLM" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="20" aria-describedby="f-code-hint" required>
         <span id="f-code-hint" class="field-hint"></span>
       </label>
       <p id="f-error" class="form-error"></p>
       <div class="row buttons">
-        <button type="button" id="f-cancel" class="secondary">Close</button>
-        <button type="submit" class="primary">Save &amp; connect</button>
+        <button type="button" id="f-cancel" class="secondary">닫기</button>
+        <button type="submit" class="primary">저장 후 연결</button>
       </div>
     </form>
     <details id="f-advanced">
-      <summary>Advanced: phone address</summary>
+      <summary>고급: 폰 주소</summary>
       <div class="row">
-        <label class="grow">Phone address
+        <label class="grow">폰 주소
           <input id="f-host" name="host" inputmode="decimal" spellcheck="false">
         </label>
         <label>Port
@@ -141,14 +148,14 @@
       </div>
       <p id="f-address-error" class="form-error"></p>
       <div class="row buttons">
-        <button type="button" id="f-address-use" class="secondary">Use this address</button>
+        <button type="button" id="f-address-use" class="secondary">이 주소 사용</button>
       </div>
     </details>
     <section id="display" aria-labelledby="display-h" hidden>
-      <h2 id="display-h">Display</h2>
+      <h2 id="display-h">화면</h2>
       <div class="setting">
-        <span class="setting-label">Full screen <span class="hint">more room for apps</span></span>
-        <button type="button" id="f-fullscreen" class="secondary">Full screen</button>
+        <span class="setting-label">전체 화면 <span class="hint">앱 공간이 넓어집니다</span></span>
+        <button type="button" id="f-fullscreen" class="secondary">전체 화면</button>
       </div>
     </section>
   </div>

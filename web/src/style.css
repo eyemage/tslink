@@ -71,12 +71,24 @@ svg { fill: currentColor; }
 
 /* ---- main area ---- */
 #main { position: relative; flex: 1; min-width: 0; overflow: hidden; background: #000; }
-#panes { position: absolute; inset: 0; display: flex; }
+#panes { position: absolute; inset: 0; display: flex; gap: 3px; background: #101010; }
 .pane { position: relative; flex: 1; min-width: 0; overflow: hidden; }
 .pane canvas {
   position: absolute; inset: 0; width: 100%; height: 100%; display: block;
   object-fit: contain; touch-action: none; background: #000;
 }
+/* The pane launches and keys go to, in split view: a thin frame, visible but not distracting. */
+.pane.active::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  box-shadow: inset 0 0 0 3px #8ab4f88c;
+}
+/* Split-ratio drag handle: takes real width so pane edges stay fully touchable. */
+#divider {
+  flex: none; width: 24px; z-index: 2; cursor: col-resize; touch-action: none;
+  display: grid; place-items: center;
+}
+#divider::before { content: ""; width: 6px; height: 72px; border-radius: 3px; background: #ffffff59; }
+#divider:active::before { background: var(--accent); }
 
 .ripple {
   position: absolute; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%;
@@ -241,9 +253,9 @@ svg { fill: currentColor; }
 .tray-item.other { --kind: var(--muted); }
 .tray-body { flex: 1; min-width: 0; display: flex; align-items: center; gap: 20px; padding: 12px 8px 12px 20px; text-align: left; min-height: 88px; }
 
-/* ---- opening an app ---- */
-#opening { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; background: #000c; animation: fade-in .12s ease-out; pointer-events: none; }
-#opening[hidden] { display: none; }
+/* ---- opening an app (one placeholder per pane) ---- */
+.opening { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; background: #000c; animation: fade-in .12s ease-out; pointer-events: none; }
+.opening[hidden] { display: none; }
 .opening-card { display: flex; flex-direction: column; align-items: center; gap: 20px; font-size: 28px; color: var(--fg); }
 .opening-card img, .opening-card .ph { width: 112px; height: 112px; border-radius: 56px; object-fit: cover; animation: breathe 1.2s ease-in-out infinite alternate; }
 .opening-card .ph { background: #3c4043; display: grid; place-items: center; font-size: 48px; font-weight: 700; }
@@ -264,6 +276,15 @@ svg { fill: currentColor; }
 /* ---- launcher search ---- */
 #launcher-bar { display: flex; flex-direction: column; gap: 16px; margin-bottom: 32px; }
 #launcher-bar[hidden] { display: none; }
+/* Which half launcher taps fill (split view only): a segmented control under the search box. */
+#pane-picker {
+  display: flex; align-items: center; height: 72px; border-radius: 36px; overflow: hidden;
+  background: var(--surface); border: 2px solid #3c4043; max-width: 720px;
+}
+#pane-picker[hidden] { display: none; }
+#pane-picker .picker-label { flex: none; padding: 0 8px 0 24px; font-size: 22px; color: var(--muted); }
+#pane-picker button { flex: 1; height: 100%; font-size: 24px; color: var(--muted); }
+#pane-picker button.sel { background: var(--accent); color: #000; font-weight: 600; }
 .search-box {
   display: flex; align-items: center; gap: 12px; height: 80px; padding: 0 8px 0 24px; border-radius: 40px;
   background: var(--surface); border: 2px solid #3c4043; max-width: 720px;

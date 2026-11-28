@@ -68,9 +68,9 @@ const UNREACHABLE_AFTER = 2;
  * at all ([unanswered] in a row) mean the phone isn't at that address.
  */
 export function qrStatusText(unanswered: number, host: string, port: number): { text: string; warn: boolean } {
-  if (unanswered < UNREACHABLE_AFTER) return { text: 'Waiting for your phone…', warn: false };
+  if (unanswered < UNREACHABLE_AFTER) return { text: '폰을 기다리는 중…', warn: false };
   return {
-    text: `Can't reach the phone at ${host}:${port}. Is the car on the phone's hotspot? Otherwise check the address under Advanced.`,
+    text: `${host}:${port}의 폰에 연결할 수 없습니다. 차가 폰의 핫스팟에 연결되어 있나요? 아니면 고급 설정의 주소를 확인하세요.`,
     warn: true,
   };
 }

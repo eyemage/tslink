@@ -44,7 +44,7 @@ const BACKOFF_MAX_MS = 30_000;
 export const REJECTED = 'Pairing code rejected';
 /** Status text when a handshake gets no answer in time (nothing at that address). */
 export const TIMED_OUT = 'Timed out (phone unreachable?)';
-export const NO_WEBTRANSPORT = 'This browser has no WebTransport, so TSLink can\'t connect here';
+export const NO_WEBTRANSPORT = '이 브라우저에는 WebTransport가 없어 TSLink가 연결할 수 없습니다';
 
 const enc = new TextEncoder();
 
@@ -136,7 +136,7 @@ export class Connection {
   /** Runs one session; returns or throws when it is over. */
   private async session(s: Settings, markConnected: () => void): Promise<void> {
     if (!s.code) throw new Error('No pairing code');
-    this.hooks.onStatus({ s: 'connecting', text: `Connecting to ${s.host}:${s.port}…` });
+    this.hooks.onStatus({ s: 'connecting', text: `${s.host}:${s.port}에 연결하는 중…` });
 
     const hashes = certHashes(s.code, Math.floor(Date.now() / 1000));
     const wt = new WebTransport(endpoint(s) + PATH, {
@@ -206,7 +206,7 @@ export class Connection {
     this.send({ t: 'layout', panes });
     this.send({ t: 'apps' });
     for (const p of panes) this.send({ t: 'keyframe', pane: p.id });
-    this.hooks.onStatus({ s: 'connected', text: `Connected to ${s.host}` });
+    this.hooks.onStatus({ s: 'connected', text: `${s.host}에 연결됨` });
     for (const m of queue.splice(0)) this.hooks.onMessage(m);
 
     // Datagram pings + echo reader.

@@ -29,7 +29,7 @@ describe('app sizes', () => {
   });
 
   it('labels the menu', () => {
-    expect(sizeLabel('normal')).toBe('Size: Normal');
-    expect(sizeLabel('compact')).toBe('Size: Compact');
+    expect(sizeLabel('normal')).toBe('크기: 기본');
+    expect(sizeLabel('compact')).toBe('크기: 넓게');
   });
 });

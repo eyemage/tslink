@@ -23,11 +23,11 @@ export function parsePhoneStatus(m: Record<string, unknown>): PhoneStatus {
   };
 }
 
-/** Screen-reader text, e.g. "Phone battery 80%, charging. Signal 3 of 4 bars, LTE". */
+/** Screen-reader text, e.g. "폰 배터리 80%, 충전 중. 신호 4칸 중 3칸, LTE". */
 export function describe(s: PhoneStatus): string {
   const parts: string[] = [];
-  if (s.battery !== null) parts.push(`Phone battery ${s.battery}%${s.charging ? ', charging' : ''}`);
-  if (s.signal === -1) parts.push('No mobile signal');
-  else if (s.signal !== null) parts.push(`Signal ${s.signal} of 4 bars${s.network ? `, ${s.network}` : ''}`);
+  if (s.battery !== null) parts.push(`폰 배터리 ${s.battery}%${s.charging ? ', 충전 중' : ''}`);
+  if (s.signal === -1) parts.push('모바일 신호 없음');
+  else if (s.signal !== null) parts.push(`신호 4칸 중 ${s.signal}칸${s.network ? `, ${s.network}` : ''}`);
   return parts.join('. ');
 }
