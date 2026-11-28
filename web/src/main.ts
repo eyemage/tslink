@@ -144,6 +144,10 @@ function setSplit(on: boolean) {
     removePane(1);
     placeDivider();
     fronts.delete(1);
+    // The ratio's inline flex (e.g. "0.5 1 0") must go with the second pane: flex-grow
+    // below 1 absorbs only that fraction of the space, so a lone pane would stay half-width.
+    const p0 = panes.find((p) => p.id === 0);
+    if (p0) p0.el.style.flex = '';
     setActivePane(0);
     // Its display goes away, and with it what ran on it (Android closes the tasks).
     if (hadFront) toast('오른쪽 화면이 닫혔습니다: 앱이 종료됐어요');
